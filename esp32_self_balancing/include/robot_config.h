@@ -1,0 +1,48 @@
+#pragma once
+
+// LILYGO TTGO T-Display (original ESP32), MPU-6500, BTS7960, JGB37-520.
+// Check each signal against your own board and the linked schematic before wiring.
+// GPIO36-39 are input-only and have no internal pull-ups.
+constexpr int IMU_SDA = 21;
+constexpr int IMU_SCL = 22;
+constexpr uint8_t IMU_ADDRESS = 0x68;
+
+constexpr int MOTOR_ENABLE = 17;  // Common enable for both BTS7960 modules
+constexpr int LEFT_RPWM = 25;
+constexpr int LEFT_LPWM = 26;
+constexpr int RIGHT_RPWM = 27;
+constexpr int RIGHT_LPWM = 32;
+constexpr int LEFT_ENC_A = 37;
+constexpr int LEFT_ENC_B = 38;
+constexpr int RIGHT_ENC_A = 36;
+constexpr int RIGHT_ENC_B = 39;
+constexpr int ARM_BUTTON = 0;     // T-Display button; hold upright to arm
+
+// Mechanical / encoder values from the article. Verify encoder count convention.
+constexpr float WHEEL_DIAMETER_M = 0.067f;
+constexpr float TRACK_WIDTH_M = 0.160f; // Measure axle-to-axle on your frame
+constexpr float COUNTS_PER_WHEEL_REV = 1320.0f;
+
+// Control starts disabled. The gains below are the article's reported values,
+// but scaling/units depend on firmware conventions: begin with wheels raised.
+constexpr float ANGLE_KP = 30.0f;       // output percentage per degree
+constexpr float ANGLE_KI = 30.0f;       // percentage / (degree second)
+constexpr float ANGLE_KD = 0.30f;       // percentage / (degree/second)
+constexpr float ANGLE_TRIM_DEG = 0.3f;
+constexpr float SPEED_KP = 5.0f;        // degree per (m/s)
+constexpr float SPEED_KI = 1.0f;        // degree / (m/s second)
+constexpr float POSITION_KP = 1.5f;     // (m/s) per metre
+
+constexpr float MAX_TILT_DEG = 25.0f;
+constexpr float MAX_SPEED_MPS = 0.10f;   // conservative initial limit
+constexpr float MAX_TURN_DPS = 20.0f;
+constexpr uint32_t CONTROL_PERIOD_US = 2000; // 500 Hz
+constexpr uint8_t PWM_BITS = 10;
+constexpr uint32_t PWM_HZ = 8000;
+constexpr uint16_t PWM_MAX = (1U << PWM_BITS) - 1;
+
+// Change signs after checking motor directions and encoder signs with wheels up.
+constexpr int LEFT_MOTOR_SIGN = 1;
+constexpr int RIGHT_MOTOR_SIGN = -1;
+constexpr int LEFT_ENCODER_SIGN = -1;
+constexpr int RIGHT_ENCODER_SIGN = 1;

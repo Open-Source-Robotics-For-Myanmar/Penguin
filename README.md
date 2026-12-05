@@ -79,6 +79,27 @@ This provides standard ROS 2 topics directly, but the encoder odometry is open-l
 - Verify speed using measured encoder ticks over a fixed interval and compare `/odom` distance with a measured floor distance. Tune `PWM_MIN_MOVING` only for genuine motor deadband.
 - The firmware stops outputs when Wi-Fi is disconnected and times out stale `/cmd_vel` after 500 ms. Wi-Fi reconnection/session recovery may require an ESP32 reset depending on library/network behavior. Use a physical emergency stop; software stop is not a safety-rated function.
 
+## $\color{red}{\text{ESP32 ကိုယ်တိုင် ဟန်ချက်ထိန်းခြင်း PlatformIO}}$
+
+`Test_code/esp32_self_balancing/` သည် ဆောင်းပါးထဲက LILYGO TTGO T-Display၊ MPU-6500၊ BTS7960 driver နှင့် encoder motor များအတွက် သီးခြား PlatformIO firmware ဖြစ်သည်။ 500 Hz balance controller ကို ESP32 ပေါ်တွင် တိုက်ရိုက် run သည်။ ROS နှင့် Wi-Fi မလိုပါ။ အထက်ပါ micro-ROS sketch သည် differential-drive controller သီးခြားဖြစ်ပြီး ဟန်ချက်ထိန်းမပေးပါ။
+
+Repo root မှ build၊ upload နှင့် serial log ကြည့်ရန်:
+
+```bash
+pio run -d Test_code/esp32_self_balancing
+pio run -d Test_code/esp32_self_balancing -t upload
+pio device monitor -d Test_code/esp32_self_balancing -b 115200
+```
+
+Battery မချိတ်မီ `Test_code/esp32_self_balancing/include/robot_config.h` ထဲက pin များကို schematic နှင့် ကိုယ့် board ပေါ်က wiring တို့နှင့် တိုက်စစ်ပါ။ ဘီးများကို မြှောက်ထားပြီး encoder signal အစီအစဉ်နှင့် motor လည်ပတ်ရာကို စစ်ဆေးပါ။ Encoder GPIO များသည် input-only ဖြစ်သည်။ Signal သည် 3.3 V ဖြစ်ရပြီး encoder module တွင် pull-up ရှိရမည်။ Battery နှင့် 5 V regulator ကို module/board လမ်းညွှန်အတိုင်းသာ ချိတ်ပါ။ Battery pack ကို ESP32 သို့ တိုက်ရိုက်မချိတ်ပါနှင့်။
+
+စက်ကို မတ်မတ်ထားပြီး BOOT ခလုတ်ကို ဖိထားမှ arm ဖြစ်မည်။ 25 ဒီဂရီထက် ပိုစောင်းလျှင် controller သည် disarm လုပ်ပြီး motor enable ကို ပိတ်သည်။ ပထမဆုံး power စမ်းသပ်ရာတွင် စက်ကို stand ပေါ်ခိုင်ခိုင်ထား၍ ဘီးများကို မြေပြင်မှ လွတ်နေစေပါ။ Battery switch ကို လက်လှမ်းမီရာတွင်ထားပါ။ ရှေ့သို့စောင်းလျှင် ဘီးနှစ်ဘီးက စက်အောက်သို့ ရွေ့ကြောင်း စစ်ပါ။ တုံ့ပြန်မှုမှားလျှင် switch ဖြင့် ချက်ချင်းရပ်ပါ။ ဆောင်းပါးပါ gain များသည် စတင်ချိန်ညှိရန်သာဖြစ်ပြီး တူညီသော performance ကို အာမမခံပါ။ ကိုယ့်စက်ပေါ်တွင် tune လုပ်ပါ။ တည်ငြိမ်စွာထိန်းနိုင်ပြီး cutoff မှန်ကန်ကြောင်း မစစ်ရသေးခင် လဲကျစမ်းခြင်း၊ ခုန်ချခြင်းနှင့် အမြန်နှုန်းမြင့်စမ်းခြင်း မလုပ်ပါနှင့်။
+
+References:
+- [Build Mode စက်ပုံစံနှင့် control loop](https://build-mode-ak.com/esp32-self-balancing-robot/)
+- [Build Mode wiring schematic PDF](https://build-mode-ak.com/wp-content/uploads/2026/11/esp32-self-balancing-robot-wiring-schematic.pdf)
+- [PlatformIO Espressif 32 platform များ](https://github.com/platformio/platform-espressif32/releases)
+
 ### References
 
 - [micro_ros_arduino official repository](https://github.com/micro-ROS/micro_ros_arduino): supported boards, Wi-Fi transport examples, and release compatibility.

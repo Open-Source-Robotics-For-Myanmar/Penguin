@@ -1,0 +1,234 @@
+#include <Arduino.h>
+#include <Wire.h>
+#include <math.h>
+#include "robot_config.h"
+
+namespace {
+constexpr uint8_t REG_PWR_MGMT_1 = 0x6B;
+constexpr uint8_t REG_SMPLRT_DIV = 0x19;
+constexpr uint8_t REG_CONFIG = 0x1A;
+constexpr uint8_t REG_GYRO_CONFIG = 0x1B;
+constexpr uint8_t REG_ACCEL_CONFIG = 0x1C;
+constexpr uint8_t REG_ACCEL_XOUT_H = 0x3B;
+constexpr float DEG_PER_RAD = 57.2957795f;
+constexpr float GYRO_LSB_PER_DPS = 65.5f; // ±500 degrees/s
+constexpr float ACCEL_LSB_PER_G = 8192.0f; // ±4 g
+constexpr float FILTER_TAU_S = 2.0f;
+constexpr float ARM_WINDOW_DEG = 5.0f;
+constexpr uint32_t ARM_HOLD_MS = 200;
+constexpr uint32_t IMU_FAIL_MS = 10;
+constexpr uint8_t CH_LEFT_R = 0, CH_LEFT_L = 1, CH_RIGHT_R = 2, CH_RIGHT_L = 3;
+
+volatile int32_t leftTicks = 0;
+volatile int32_t rightTicks = 0;
+volatile uint8_t leftAB = 0;
+volatile uint8_t rightAB = 0;
+portMUX_TYPE encoderMux = portMUX_INITIALIZER_UNLOCKED;
+
+float gyroBiasPitch = 0.0f;
+float pitchDeg = 0.0f;
+float pitchRateDps = 0.0f;
+float speedMps = 0.0f;
+float positionM = 0.0f;
+float targetSpeed = 0.0f;
+float targetTurnDps = 0.0f;
+float speedIntegral = 0.0f;
+float angleIntegral = 0.0f;
+float speedAngleOffset = 0.0f;
+int32_t lastLeftTicks = 0;
+int32_t lastRightTicks = 0;
+uint32_t lastImuGoodUs = 0;
+uint32_t lastControlUs = 0;
+uint32_t armStartedMs = 0;
+bool armed = false;
+
+inline int8_t IRAM_ATTR quadratureDelta(uint8_t previous, uint8_t current) {
+  const uint8_t transition = (previous << 2) | current;
+  if (transition == 2 || transition == 4 || transition == 11 || transition == 13) return 1;
+  if (transition == 1 || transition == 7 || transition == 8 || transition == 14) return -1;
+  return 0;
+}
+
+bool writeReg(uint8_t reg, uint8_t value) {
+  Wire.beginTransmission(IMU_ADDRESS);
+  Wire.write(reg);
+  Wire.write(value);
+  return Wire.endTransmission() == 0;
+}
+
+bool readImu(int16_t &ax, int16_t &ay, int16_t &az, int16_t &gx, int16_t &gy, int16_t &gz) {
+  Wire.beginTransmission(IMU_ADDRESS);
+  Wire.write(REG_ACCEL_XOUT_H);
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(IMU_ADDRESS, (uint8_t)14) != 14) return false;
+  ax = (int16_t)(Wire.read() << 8 | Wire.read());
+  ay = (int16_t)(Wire.read() << 8 | Wire.read());
+  az = (int16_t)(Wire.read() << 8 | Wire.read());
+  (void)Wire.read(); (void)Wire.read(); // temperature
+  gx = (int16_t)(Wire.read() << 8 | Wire.read());
+  gy = (int16_t)(Wire.read() << 8 | Wire.read());
+  gz = (int16_t)(Wire.read() << 8 | Wire.read());
+  return true;
+}
+
+void motorWrite(uint8_t channelA, uint8_t channelB, float percent, int sign) {
+  percent = constrain(percent * sign, -100.0f, 100.0f);
+  const uint16_t duty = (uint16_t)(fabsf(percent) * PWM_MAX / 100.0f);
+  ledcWrite(channelA, percent > 0 ? duty : 0);
+  ledcWrite(channelB, percent < 0 ? duty : 0);
+}
+
+void motorStop() {
+  ledcWrite(CH_LEFT_R, 0); ledcWrite(CH_LEFT_L, 0);
+  ledcWrite(CH_RIGHT_R, 0); ledcWrite(CH_RIGHT_L, 0);
+  digitalWrite(MOTOR_ENABLE, LOW);
+}
+
+void IRAM_ATTR leftEncoderISR() {
+  const uint8_t ab = (digitalRead(LEFT_ENC_A) << 1) | digitalRead(LEFT_ENC_B);
+  portENTER_CRITICAL_ISR(&encoderMux);
+  leftTicks += quadratureDelta(leftAB, ab) * LEFT_ENCODER_SIGN;
+  leftAB = ab;
+  portEXIT_CRITICAL_ISR(&encoderMux);
+}
+
+void IRAM_ATTR rightEncoderISR() {
+  const uint8_t ab = (digitalRead(RIGHT_ENC_A) << 1) | digitalRead(RIGHT_ENC_B);
+  portENTER_CRITICAL_ISR(&encoderMux);
+  rightTicks += quadratureDelta(rightAB, ab) * RIGHT_ENCODER_SIGN;
+  rightAB = ab;
+  portEXIT_CRITICAL_ISR(&encoderMux);
+}
+
+bool initImu() {
+  if (!writeReg(REG_PWR_MGMT_1, 0x01)) return false; // PLL clock
+  delay(100);
+  if (!writeReg(REG_CONFIG, 0x03)) return false;     // gyro DLPF
+  if (!writeReg(REG_SMPLRT_DIV, 0x01)) return false;  // 500 Hz
+  if (!writeReg(REG_GYRO_CONFIG, 0x08)) return false; // ±500 dps
+  if (!writeReg(REG_ACCEL_CONFIG, 0x08)) return false; // ±4 g
+  return true;
+}
+
+void calibrateGyro() {
+  // Keep the robot still and upright during the 2-second boot calibration.
+  int64_t sum = 0;
+  for (int i = 0; i < 1000; ++i) {
+    int16_t ax, ay, az, gx, gy, gz;
+    if (!readImu(ax, ay, az, gx, gy, gz)) { Serial.println("IMU read failed"); while (true) { motorStop(); delay(100); } }
+    sum += gz; // Board orientation per article: pitch rotation is body Z.
+    delay(2);
+  }
+  gyroBiasPitch = (float)sum / 1000.0f / GYRO_LSB_PER_DPS;
+  int16_t ax, ay, az, gx, gy, gz;
+  if (!readImu(ax, ay, az, gx, gy, gz)) { Serial.println("IMU read failed"); while (true) { motorStop(); delay(100); } }
+  // Article mounting: +X up, +Y forward. Sign may need flipping if mounting differs.
+  pitchDeg = atan2f(-(float)ay, (float)ax) * DEG_PER_RAD;
+  lastImuGoodUs = micros();
+}
+
+void updateBalance(float dt) {
+  int16_t ax, ay, az, gx, gy, gz;
+  if (!readImu(ax, ay, az, gx, gy, gz)) {
+    if ((uint32_t)(micros() - lastImuGoodUs) > IMU_FAIL_MS * 1000U) { armed = false; motorStop(); }
+    return;
+  }
+  const uint32_t nowUs = micros();
+  lastImuGoodUs = nowUs;
+  const float accelAngle = atan2f(-(float)ay, (float)ax) * DEG_PER_RAD;
+  pitchRateDps = (float)gz / GYRO_LSB_PER_DPS - gyroBiasPitch;
+  const float k = dt / (FILTER_TAU_S + dt);
+  pitchDeg += pitchRateDps * dt;
+  pitchDeg += k * (accelAngle - pitchDeg);
+
+  if (fabsf(pitchDeg) > MAX_TILT_DEG) {
+    armed = false; targetSpeed = 0; angleIntegral = speedIntegral = 0; motorStop();
+    return;
+  }
+
+  if (!armed) {
+    motorStop();
+    if (digitalRead(ARM_BUTTON) == LOW && fabsf(pitchDeg) < ARM_WINDOW_DEG) {
+      if (!armStartedMs) armStartedMs = millis();
+      if (millis() - armStartedMs >= ARM_HOLD_MS) {
+        armed = true; digitalWrite(MOTOR_ENABLE, HIGH); armStartedMs = 0;
+      }
+    } else armStartedMs = 0;
+    return;
+  }
+
+  int32_t lt, rt;
+  portENTER_CRITICAL(&encoderMux); lt = leftTicks; rt = rightTicks; portEXIT_CRITICAL(&encoderMux);
+  const int32_t dlTicks = lt - lastLeftTicks, drTicks = rt - lastRightTicks;
+  lastLeftTicks = lt; lastRightTicks = rt;
+  const float metersPerCount = (PI * WHEEL_DIAMETER_M) / COUNTS_PER_WHEEL_REV;
+  const float dl = dlTicks * metersPerCount, dr = drTicks * metersPerCount;
+  const float wheelSpeed = (dl + dr) / (2.0f * dt);
+  speedMps = 0.9f * speedMps + 0.1f * wheelSpeed;
+  positionM += (dl + dr) * 0.5f;
+
+  // Position -> speed -> angle -> motor duty cascade, at 20/100/500 Hz.
+  static uint8_t speedPhase = 0, positionPhase = 0;
+  if (++positionPhase >= 25) {
+    positionPhase = 0;
+    targetSpeed = constrain(-POSITION_KP * positionM, -MAX_SPEED_MPS, MAX_SPEED_MPS);
+  }
+  if (++speedPhase >= 5) {
+    speedPhase = 0;
+    const float speedDt = dt * 5.0f;
+    speedIntegral = constrain(speedIntegral + SPEED_KI * (targetSpeed - speedMps) * speedDt, -5.0f, 5.0f);
+    speedAngleOffset = constrain(SPEED_KP * (targetSpeed - speedMps) + speedIntegral, -5.0f, 5.0f);
+  }
+  const float angleRef = ANGLE_TRIM_DEG + speedAngleOffset;
+  const float angleError = pitchDeg - angleRef;
+  angleIntegral = constrain(angleIntegral + ANGLE_KI * angleError * dt, -100.0f, 100.0f);
+  const float balance = constrain(ANGLE_KP * angleError + angleIntegral + ANGLE_KD * pitchRateDps, -100.0f, 100.0f);
+  const float turn = constrain(targetTurnDps, -MAX_TURN_DPS, MAX_TURN_DPS) * 0.15f;
+  const float turnRoom = fmaxf(100.0f - fabsf(balance), 0.0f);
+  const float turnLimited = constrain(turn, -turnRoom, turnRoom);
+  digitalWrite(MOTOR_ENABLE, HIGH);
+  motorWrite(CH_LEFT_R, CH_LEFT_L, balance - turnLimited, LEFT_MOTOR_SIGN);
+  motorWrite(CH_RIGHT_R, CH_RIGHT_L, balance + turnLimited, RIGHT_MOTOR_SIGN);
+}
+} // namespace
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(MOTOR_ENABLE, OUTPUT);
+  pinMode(ARM_BUTTON, INPUT_PULLUP);
+  pinMode(LEFT_ENC_A, INPUT); pinMode(LEFT_ENC_B, INPUT);
+  pinMode(RIGHT_ENC_A, INPUT); pinMode(RIGHT_ENC_B, INPUT);
+  pinMode(LEFT_RPWM, OUTPUT); pinMode(LEFT_LPWM, OUTPUT);
+  pinMode(RIGHT_RPWM, OUTPUT); pinMode(RIGHT_LPWM, OUTPUT);
+  ledcSetup(CH_LEFT_R, PWM_HZ, PWM_BITS); ledcAttachPin(LEFT_RPWM, CH_LEFT_R);
+  ledcSetup(CH_LEFT_L, PWM_HZ, PWM_BITS); ledcAttachPin(LEFT_LPWM, CH_LEFT_L);
+  ledcSetup(CH_RIGHT_R, PWM_HZ, PWM_BITS); ledcAttachPin(RIGHT_RPWM, CH_RIGHT_R);
+  ledcSetup(CH_RIGHT_L, PWM_HZ, PWM_BITS); ledcAttachPin(RIGHT_LPWM, CH_RIGHT_L);
+  motorStop();
+  Wire.begin(IMU_SDA, IMU_SCL, 400000);
+  Wire.setTimeOut(2);
+  if (!initImu()) { Serial.println("MPU-6500 not found; motors disabled"); while (true) { motorStop(); delay(100); } }
+  leftAB = (digitalRead(LEFT_ENC_A) << 1) | digitalRead(LEFT_ENC_B);
+  rightAB = (digitalRead(RIGHT_ENC_A) << 1) | digitalRead(RIGHT_ENC_B);
+  attachInterrupt(digitalPinToInterrupt(LEFT_ENC_A), leftEncoderISR, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(LEFT_ENC_B), leftEncoderISR, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_A), rightEncoderISR, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_B), rightEncoderISR, CHANGE);
+  Serial.println("Hold still and upright: gyro calibration (2 s)");
+  calibrateGyro();
+  lastControlUs = micros();
+  Serial.println("Ready. Hold BOOT while upright for 200 ms to arm.");
+}
+
+void loop() {
+  const uint32_t now = micros();
+  if ((uint32_t)(now - lastControlUs) < CONTROL_PERIOD_US) return;
+  const float dt = (now - lastControlUs) * 1.0e-6f;
+  lastControlUs = now;
+  if (dt > 0.004f) { armed = false; motorStop(); return; }
+  updateBalance(dt);
+  static uint32_t lastLogMs = 0;
+  if (millis() - lastLogMs >= 100) {
+    lastLogMs = millis();
+    Serial.printf("armed=%d pitch=%.2f rate=%.2f speed=%.3f x=%.3f\n", armed, pitchDeg, pitchRateDps, speedMps, positionM);
+  }
+}
