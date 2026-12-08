@@ -1,10 +1,14 @@
 #pragma once
 
-// LILYGO TTGO T-Display (original ESP32), MPU-6500, BTS7960, JGB37-520.
-// Check each signal against your own board and the linked schematic before wiring.
-// GPIO36-39 are input-only and have no internal pull-ups.
+// ESP32 DevKit V1 (ESP32-WROOM-32), MPU-9250/6500, BTS7960, encoder motors.
+// GPIO34-39 are input-only and have no internal pull-ups. Encoder outputs must
+// be 3.3 V logic and provide external pull-ups if the encoder boards need them.
 constexpr int IMU_SDA = 21;
 constexpr int IMU_SCL = 22;
+// I2C slave address selected by the module's AD0 pin: LOW=0x68, HIGH=0x69.
+// This is the bus address, not the sensor ID. Startup probes this and the alternate.
+// WHO_AM_I register values: MPU-9250=0x71, MPU-6500=0x70, MPU-9255=0x73,
+// MPU-6050=0x68.
 constexpr uint8_t IMU_ADDRESS = 0x68;
 
 constexpr int MOTOR_ENABLE = 17;  // Common enable for both BTS7960 modules
@@ -12,11 +16,11 @@ constexpr int LEFT_RPWM = 25;
 constexpr int LEFT_LPWM = 26;
 constexpr int RIGHT_RPWM = 27;
 constexpr int RIGHT_LPWM = 32;
-constexpr int LEFT_ENC_A = 37;
-constexpr int LEFT_ENC_B = 38;
+constexpr int LEFT_ENC_A = 34;
+constexpr int LEFT_ENC_B = 35;
 constexpr int RIGHT_ENC_A = 36;
 constexpr int RIGHT_ENC_B = 39;
-constexpr int ARM_BUTTON = 0;     // T-Display button; hold upright to arm
+constexpr int ARM_BUTTON = 0;     // DevKit V1 BOOT button; press after boot to arm
 
 // Mechanical / encoder values from the article. Verify encoder count convention.
 constexpr float WHEEL_DIAMETER_M = 0.067f;

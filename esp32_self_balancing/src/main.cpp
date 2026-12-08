@@ -18,6 +18,7 @@ constexpr float ARM_WINDOW_DEG = 5.0f;
 constexpr uint32_t ARM_HOLD_MS = 200;
 constexpr uint32_t IMU_FAIL_MS = 10;
 constexpr uint8_t CH_LEFT_R = 0, CH_LEFT_L = 1, CH_RIGHT_R = 2, CH_RIGHT_L = 3;
+constexpr uint8_t REG_WHO_AM_I = 0x75;
 
 volatile int32_t leftTicks = 0;
 volatile int32_t rightTicks = 0;
@@ -41,6 +42,7 @@ uint32_t lastImuGoodUs = 0;
 uint32_t lastControlUs = 0;
 uint32_t armStartedMs = 0;
 bool armed = false;
+uint8_t imuAddress = IMU_ADDRESS;
 
 inline int8_t IRAM_ATTR quadratureDelta(uint8_t previous, uint8_t current) {
   const uint8_t transition = (previous << 2) | current;
@@ -50,16 +52,24 @@ inline int8_t IRAM_ATTR quadratureDelta(uint8_t previous, uint8_t current) {
 }
 
 bool writeReg(uint8_t reg, uint8_t value) {
-  Wire.beginTransmission(IMU_ADDRESS);
+  Wire.beginTransmission(imuAddress);
   Wire.write(reg);
   Wire.write(value);
   return Wire.endTransmission() == 0;
 }
 
+bool readReg(uint8_t reg, uint8_t &value) {
+  Wire.beginTransmission(imuAddress);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(imuAddress, (uint8_t)1) != 1) return false;
+  value = Wire.read();
+  return true;
+}
+
 bool readImu(int16_t &ax, int16_t &ay, int16_t &az, int16_t &gx, int16_t &gy, int16_t &gz) {
-  Wire.beginTransmission(IMU_ADDRESS);
+  Wire.beginTransmission(imuAddress);
   Wire.write(REG_ACCEL_XOUT_H);
-  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(IMU_ADDRESS, (uint8_t)14) != 14) return false;
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(imuAddress, (uint8_t)14) != 14) return false;
   ax = (int16_t)(Wire.read() << 8 | Wire.read());
   ay = (int16_t)(Wire.read() << 8 | Wire.read());
   az = (int16_t)(Wire.read() << 8 | Wire.read());
@@ -100,6 +110,28 @@ void IRAM_ATTR rightEncoderISR() {
 }
 
 bool initImu() {
+  // MPU-9250/6500 modules can be strapped to either address using AD0.
+  const uint8_t candidates[] = {IMU_ADDRESS, (IMU_ADDRESS == 0x68) ? 0x69 : 0x68};
+  bool identified = false;
+  for (uint8_t address : candidates) {
+    imuAddress = address;
+    uint8_t whoAmI = 0;
+    if (!readReg(REG_WHO_AM_I, whoAmI)) {
+      Serial.printf("No I2C response at 0x%02X\n", address);
+      continue;
+    }
+    if (whoAmI == 0x70 || whoAmI == 0x71 || whoAmI == 0x73 || whoAmI == 0x68) {
+      Serial.printf("IMU found: address=0x%02X WHO_AM_I=0x%02X\n", address, whoAmI);
+      identified = true;
+      break;
+    }
+    Serial.printf("Device at 0x%02X has unexpected WHO_AM_I=0x%02X\n", address, whoAmI);
+  }
+  if (!identified) {
+    Serial.println("MPU-9250/6500 not detected. Check 3.3V, GND, SDA/SCL pins, and AD0/address.");
+    return false;
+  }
+
   if (!writeReg(REG_PWR_MGMT_1, 0x01)) return false; // PLL clock
   delay(100);
   if (!writeReg(REG_CONFIG, 0x03)) return false;     // gyro DLPF
@@ -206,7 +238,16 @@ void setup() {
   motorStop();
   Wire.begin(IMU_SDA, IMU_SCL, 400000);
   Wire.setTimeOut(2);
-  if (!initImu()) { Serial.println("MPU-6500 not found; motors disabled"); while (true) { motorStop(); delay(100); } }
+  if (!initImu()) {
+    motorStop();
+    while (true) {
+      Serial.println("[IMU ERROR] MPU-9250/6500 not found at I2C address 0x68 or 0x69.");
+      Serial.println("[IMU ERROR] Check 3.3V, GND, SDA=GPIO21, SCL=GPIO22, and AD0.");
+      Serial.println("[IMU ERROR] Motor outputs remain disabled.");
+      Serial.flush();
+      delay(2000);
+    }
+  }
   leftAB = (digitalRead(LEFT_ENC_A) << 1) | digitalRead(LEFT_ENC_B);
   rightAB = (digitalRead(RIGHT_ENC_A) << 1) | digitalRead(RIGHT_ENC_B);
   attachInterrupt(digitalPinToInterrupt(LEFT_ENC_A), leftEncoderISR, CHANGE);
