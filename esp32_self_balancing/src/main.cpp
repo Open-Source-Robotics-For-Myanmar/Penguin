@@ -87,10 +87,18 @@ void motorWrite(uint8_t channelA, uint8_t channelB, float percent, int sign) {
   ledcWrite(channelB, percent < 0 ? duty : 0);
 }
 
+void setMotorEnable(bool enabled) {
+  const uint8_t level = enabled ? HIGH : LOW;
+  digitalWrite(M1_REN, level);
+  digitalWrite(M1_LEN, level);
+  digitalWrite(M2_REN, level);
+  digitalWrite(M2_LEN, level);
+}
+
 void motorStop() {
   ledcWrite(CH_LEFT_R, 0); ledcWrite(CH_LEFT_L, 0);
   ledcWrite(CH_RIGHT_R, 0); ledcWrite(CH_RIGHT_L, 0);
-  digitalWrite(MOTOR_ENABLE, LOW);
+  setMotorEnable(false);
 }
 
 void IRAM_ATTR leftEncoderISR() {
@@ -182,7 +190,7 @@ void updateBalance(float dt) {
     if (digitalRead(ARM_BUTTON) == LOW && fabsf(pitchDeg) < ARM_WINDOW_DEG) {
       if (!armStartedMs) armStartedMs = millis();
       if (millis() - armStartedMs >= ARM_HOLD_MS) {
-        armed = true; digitalWrite(MOTOR_ENABLE, HIGH); armStartedMs = 0;
+        armed = true; setMotorEnable(true); armStartedMs = 0;
       }
     } else armStartedMs = 0;
     return;
@@ -217,7 +225,7 @@ void updateBalance(float dt) {
   const float turn = constrain(targetTurnDps, -MAX_TURN_DPS, MAX_TURN_DPS) * 0.15f;
   const float turnRoom = fmaxf(100.0f - fabsf(balance), 0.0f);
   const float turnLimited = constrain(turn, -turnRoom, turnRoom);
-  digitalWrite(MOTOR_ENABLE, HIGH);
+  setMotorEnable(true);
   motorWrite(CH_LEFT_R, CH_LEFT_L, balance - turnLimited, LEFT_MOTOR_SIGN);
   motorWrite(CH_RIGHT_R, CH_RIGHT_L, balance + turnLimited, RIGHT_MOTOR_SIGN);
 }
@@ -225,7 +233,8 @@ void updateBalance(float dt) {
 
 void setup() {
   Serial.begin(115200);
-  pinMode(MOTOR_ENABLE, OUTPUT);
+  pinMode(M1_REN, OUTPUT); pinMode(M1_LEN, OUTPUT);
+  pinMode(M2_REN, OUTPUT); pinMode(M2_LEN, OUTPUT);
   pinMode(ARM_BUTTON, INPUT_PULLUP);
   pinMode(LEFT_ENC_A, INPUT); pinMode(LEFT_ENC_B, INPUT);
   pinMode(RIGHT_ENC_A, INPUT); pinMode(RIGHT_ENC_B, INPUT);

@@ -11,15 +11,28 @@ constexpr int IMU_SCL = 22;
 // MPU-6050=0x68.
 constexpr uint8_t IMU_ADDRESS = 0x68;
 
-constexpr int MOTOR_ENABLE = 17;  // Common enable for both BTS7960 modules
-constexpr int LEFT_RPWM = 25;
-constexpr int LEFT_LPWM = 26;
-constexpr int RIGHT_RPWM = 27;
-constexpr int RIGHT_LPWM = 32;
-constexpr int LEFT_ENC_A = 34;
-constexpr int LEFT_ENC_B = 35;
-constexpr int RIGHT_ENC_A = 36;
-constexpr int RIGHT_ENC_B = 39;
+// Motor 1 is the left wheel; motor 2 is the right wheel.
+constexpr int M1_RPWM = 25;
+constexpr int M1_LPWM = 26;
+constexpr int M1_REN = 27;
+constexpr int M1_LEN = 14;
+constexpr int M1_ENC_A = 32;
+constexpr int M1_ENC_B = 33;
+constexpr int M2_RPWM = 18;
+constexpr int M2_LPWM = 19;
+constexpr int M2_REN = 23;
+constexpr int M2_LEN = 5; // GPIO5 is a boot-strap pin; see wiring note in README.
+constexpr int M2_ENC_A = 4;
+constexpr int M2_ENC_B = 13;
+
+constexpr int LEFT_RPWM = M1_RPWM;
+constexpr int LEFT_LPWM = M1_LPWM;
+constexpr int RIGHT_RPWM = M2_RPWM;
+constexpr int RIGHT_LPWM = M2_LPWM;
+constexpr int LEFT_ENC_A = M1_ENC_A;
+constexpr int LEFT_ENC_B = M1_ENC_B;
+constexpr int RIGHT_ENC_A = M2_ENC_A;
+constexpr int RIGHT_ENC_B = M2_ENC_B;
 constexpr int ARM_BUTTON = 0;     // DevKit V1 BOOT button; press after boot to arm
 
 // Mechanical / encoder values from the article. Verify encoder count convention.

@@ -96,16 +96,28 @@ pio device monitor -d esp32_self_balancing -b 115200
 | Signal | ESP32 DevKit V1 GPIO |
 |---|---:|
 | MPU SDA / SCL | 21 / 22 |
-| Shared BTS7960 enable | 17 |
-| Left RPWM / LPWM | 25 / 26 |
-| Right RPWM / LPWM | 27 / 32 |
-| Left encoder A / B | 34 / 35 |
-| Right encoder A / B | 36 / 39 |
+| M1 left RPWM / LPWM / REN / LEN | 25 / 26 / 27 / 14 |
+| M1 left encoder A / B | 32 / 33 |
+| M2 right RPWM / LPWM / REN / LEN | 18 / 19 / 23 / 5 |
+| M2 right encoder A / B | 4 / 13 |
 | Arm button | BOOT (GPIO 0) |
 
-Board ပေါ်ရှိ GPIO pin label ကို အခြေခံပြီး ဝါယာကြိုးချိတ်ပါ။ Encoder GPIO 34–39 သည် input-only ဖြစ်ပြီး internal pull-up မရှိပါ။ Encoder signal သည် 3.3 V logic ဖြစ်ရမည်၊ လိုအပ်လျှင် external pull-up တပ်ပါ။ Battery မချိတ်မီ `robot_config.h` pin များနဲ့ wiring ကို တိုက်စစ်ပါ။ ပထမ power စမ်းသပ်ရာတွင် ဘီးများကို မြှောက်ထားပါ။ Battery နှင့် 5 V regulator ကို module/board လမ်းညွှန်အတိုင်းသာ ချိတ်ပါ။ Battery pack ကို ESP32 သို့ တိုက်ရိုက်မချိတ်ပါနှင့်။ BOOT ခလုတ်ကို power ပေးချိန်မှာ ဖိမထားပါနှင့်; firmware စတင်ပြီးနောက် စက်ကိုမတ်မတ်ထားကာ arm လုပ်ရန် ဖိပါ။
+Board ပေါ်ရှိ GPIO pin label ကို အခြေခံပြီး ဝါယာကြိုးချိတ်ပါ။ Encoder signal သည် 3.3 V logic ဖြစ်ရမည်၊ လိုအပ်လျှင် external pull-up တပ်ပါ။ GPIO5 သည် boot-strap pin ဖြစ်သောကြောင့် BTS7960 M2 LEN wiring က ESP32 boot တက်ချိန်တွင် pin ကို LOW ဆွဲမထားကြောင်း စစ်ပါ။ Battery မချိတ်မီ `robot_config.h` pin များနဲ့ wiring ကို တိုက်စစ်ပါ။ ပထမ power စမ်းသပ်ရာတွင် ဘီးများကို မြှောက်ထားပါ။ Battery နှင့် 5 V regulator ကို module/board လမ်းညွှန်အတိုင်းသာ ချိတ်ပါ။ Battery pack ကို ESP32 သို့ တိုက်ရိုက်မချိတ်ပါနှင့်။ BOOT ခလုတ်ကို power ပေးချိန်မှာ ဖိမထားပါနှင့်; firmware စတင်ပြီးနောက် စက်ကိုမတ်မတ်ထားကာ arm လုပ်ရန် ဖိပါ။
 
-စက်ကို မတ်မတ်ထားပြီး BOOT ခလုတ်ကို ဖိထားမှ arm ဖြစ်မည်။ 25 ဒီဂရီထက် ပိုစောင်းလျှင် controller သည် disarm လုပ်ပြီး motor enable ကို ပိတ်သည်။ ပထမဆုံး power စမ်းသပ်ရာတွင် စက်ကို stand ပေါ်ခိုင်ခိုင်ထား၍ ဘီးများကို မြေပြင်မှ လွတ်နေစေပါ။ Battery switch ကို လက်လှမ်းမီရာတွင်ထားပါ။ ရှေ့သို့စောင်းလျှင် ဘီးနှစ်ဘီးက စက်အောက်သို့ ရွေ့ကြောင်း စစ်ပါ။ တုံ့ပြန်မှုမှားလျှင် switch ဖြင့် ချက်ချင်းရပ်ပါ။ ဆောင်းပါးပါ gain များသည် စတင်ချိန်ညှိရန်သာဖြစ်ပြီး တူညီသော performance ကို အာမမခံပါ။ ကိုယ့်စက်ပေါ်တွင် tune လုပ်ပါ။ တည်ငြိမ်စွာထိန်းနိုင်ပြီး cutoff မှန်ကန်ကြောင်း မစစ်ရသေးခင် လဲကျစမ်းခြင်း၊ ခုန်ချခြင်းနှင့် အမြန်နှုန်းမြင့်စမ်းခြင်း မလုပ်ပါနှင့်။
+### $\color{cyan}{\text{armed status အဓိပ္ပာယ်}}$
+
+Serial Monitor မှာ `armed=0` သို့မဟုတ် `armed=1` ကို 100 ms တိုင်း ပြသည်။ ဒီ status သည် motor driver ကို balance control အတွက် ဖွင့်ထားခြင်း ရှိ/မရှိကို ပြသည်။ `armed=1` ဖြစ်တာက motor ကို ဆက်တိုက်လှည့်ခိုင်းခြင်း မဟုတ်ပါ။ စက်မတ်မတ်ရှိနေချိန်မှာ correction လိုအပ်မှုနည်းလျှင် ဘီးများ ရပ်နေနိုင်သည်။
+
+| Status | အဓိပ္ပာယ် |
+|---|---|
+| `armed=0` | စတင်ချိန်တွင် ပုံမှန်အခြေအနေဖြစ်သည်။ Balance motor control ပိတ်ထားသည်။ |
+| `armed=1` | စက်ကို arm လုပ်ပြီး balance controller က IMU ကိုဖတ်ကာ motor output ကို ထိန်းချုပ်နေသည်။ |
+
+Arm လုပ်ရန် IMU ကိုတွေ့ပြီး gyro calibration ပြီးဆုံးသည်အထိ စောင့်ပါ။ Serial Monitor မှာ `Ready. Hold BOOT while upright for 200 ms to arm.` ပေါ်လာလျှင် စက်ကို မတ်မတ်ထားပါ။ Pitch သည် `ARM_WINDOW_DEG` သတ်မှတ်ချက်အရ ±5° အတွင်းရှိချိန် DevKit V1 ရဲ့ BOOT ခလုတ် (GPIO0) ကို အနည်းဆုံး 200 ms ဖိထားပါ။ ခလုတ်ကိုလွှတ်ပြီးနောက်လည်း arm အနေအထား ဆက်ရှိနေမည်။ GPIO0 က boot-strap pin ဖြစ်သောကြောင့် reset သို့မဟုတ် power-on လုပ်ချိန်တွင် ခလုတ်ကို မဖိပါနှင့်။
+
+Pitch က `MAX_TILT_DEG` ဖြစ်သော 25° ကိုကျော်သွားခြင်း၊ IMU ဖတ်မရခြင်း၊ သို့မဟုတ် control loop နောက်ကျခြင်းဖြစ်ပါက firmware က disarm လုပ်ပြီး motor output များကို ပိတ်သည်။ အဲဒီနောက် ပြန် arm လုပ်ရန် စက်ကို မတ်မတ်ထားပြီး BOOT ခလုတ်ကို ထပ်ဖိပါ။ IMU မတွေ့ပါက `armed` status မထွက်ဘဲ `[IMU ERROR]` စာသားများကို ထပ်ခါပြမည်။
+
+ပထမဆုံး power စမ်းသပ်ရာတွင် စက်ကို stand ပေါ်ခိုင်ခိုင်ထား၍ ဘီးများကို မြေပြင်မှ လွတ်နေစေပါ။ Battery switch ကို လက်လှမ်းမီရာတွင်ထားပါ။ ရှေ့သို့စောင်းလျှင် ဘီးနှစ်ဘီးက စက်အောက်သို့ ရွေ့ကြောင်း စစ်ပါ။ တုံ့ပြန်မှုမှားလျှင် switch ဖြင့် ချက်ချင်းရပ်ပါ။ ဆောင်းပါးပါ gain များသည် စတင်ချိန်ညှိရန်သာဖြစ်ပြီး တူညီသော performance ကို အာမမခံပါ။ ကိုယ့်စက်ပေါ်တွင် tune လုပ်ပါ။ တည်ငြိမ်စွာထိန်းနိုင်ပြီး cutoff မှန်ကန်ကြောင်း မစစ်ရသေးခင် လဲကျစမ်းခြင်း၊ ခုန်ချခြင်းနှင့် အမြန်နှုန်းမြင့်စမ်းခြင်း မလုပ်ပါနှင့်။
 
 References:
 - [Build Mode စက်ပုံစံနှင့် control loop](https://build-mode-ak.com/esp32-self-balancing-robot/)
