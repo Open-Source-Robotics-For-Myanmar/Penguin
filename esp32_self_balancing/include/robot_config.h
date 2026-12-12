@@ -1,29 +1,31 @@
 #pragma once
 
-// ESP32 DevKit V1 (ESP32-WROOM-32), MPU-9250/6500, BTS7960, encoder motors.
-// GPIO34-39 are input-only and have no internal pull-ups. Encoder outputs must
-// be 3.3 V logic and provide external pull-ups if the encoder boards need them.
-constexpr int IMU_SDA = 21;
-constexpr int IMU_SCL = 22;
+// ESP32-S3-DevKitC-1, MPU-9250/6500, BTS7960, encoder motors.
+// This map avoids the S3 flash/PSRAM pins (26-32) and USB pins (19-20).
+constexpr int IMU_SDA = 8;
+constexpr int IMU_SCL = 9;
 // I2C slave address selected by the module's AD0 pin: LOW=0x68, HIGH=0x69.
 // This is the bus address, not the sensor ID. Startup probes this and the alternate.
 // WHO_AM_I register values: MPU-9250=0x71, MPU-6500=0x70, MPU-9255=0x73,
 // MPU-6050=0x68.
 constexpr uint8_t IMU_ADDRESS = 0x68;
+// Flat IMU mounting: +Z points up. Set false if the board's +Y axis points
+// toward the robot's front instead of its +X axis.
+constexpr bool IMU_FORWARD_IS_X = true;
 
 // Motor 1 is the left wheel; motor 2 is the right wheel.
-constexpr int M1_RPWM = 25;
-constexpr int M1_LPWM = 26;
-constexpr int M1_REN = 27;
-constexpr int M1_LEN = 14;
-constexpr int M1_ENC_A = 32;
-constexpr int M1_ENC_B = 33;
-constexpr int M2_RPWM = 18;
-constexpr int M2_LPWM = 19;
-constexpr int M2_REN = 23;
-constexpr int M2_LEN = 5; // GPIO5 is a boot-strap pin; see wiring note in README.
-constexpr int M2_ENC_A = 4;
-constexpr int M2_ENC_B = 13;
+constexpr int M1_RPWM = 4;
+constexpr int M1_LPWM = 5;
+constexpr int M1_REN = 6;
+constexpr int M1_LEN = 7;
+constexpr int M1_ENC_A = 10;
+constexpr int M1_ENC_B = 11;
+constexpr int M2_RPWM = 12;
+constexpr int M2_LPWM = 13;
+constexpr int M2_REN = 14;
+constexpr int M2_LEN = 15;
+constexpr int M2_ENC_A = 16;
+constexpr int M2_ENC_B = 17;
 
 constexpr int LEFT_RPWM = M1_RPWM;
 constexpr int LEFT_LPWM = M1_LPWM;
@@ -33,7 +35,7 @@ constexpr int LEFT_ENC_A = M1_ENC_A;
 constexpr int LEFT_ENC_B = M1_ENC_B;
 constexpr int RIGHT_ENC_A = M2_ENC_A;
 constexpr int RIGHT_ENC_B = M2_ENC_B;
-constexpr int ARM_BUTTON = 0;     // DevKit V1 BOOT button; press after boot to arm
+constexpr int ARM_BUTTON = 0;     // DevKitC-1 BOOT button; press after boot to arm
 
 // Mechanical / encoder values from the article. Verify encoder count convention.
 constexpr float WHEEL_DIAMETER_M = 0.067f;
@@ -49,6 +51,9 @@ constexpr float ANGLE_TRIM_DEG = 0.3f;
 constexpr float SPEED_KP = 5.0f;        // degree per (m/s)
 constexpr float SPEED_KI = 1.0f;        // degree / (m/s second)
 constexpr float POSITION_KP = 1.5f;     // (m/s) per metre
+// Leave encoder-based speed/position feedback off until wheel and encoder
+// directions are verified on the assembled robot.
+constexpr bool ENABLE_MOTION_HOLD = false;
 
 constexpr float MAX_TILT_DEG = 25.0f;
 constexpr float MAX_SPEED_MPS = 0.10f;   // conservative initial limit

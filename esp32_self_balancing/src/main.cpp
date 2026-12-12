@@ -150,19 +150,22 @@ bool initImu() {
 }
 
 void calibrateGyro() {
+  // Flat board: use the gyro axis perpendicular to the robot's forward axis.
   // Keep the robot still and upright during the 2-second boot calibration.
   int64_t sum = 0;
   for (int i = 0; i < 1000; ++i) {
     int16_t ax, ay, az, gx, gy, gz;
     if (!readImu(ax, ay, az, gx, gy, gz)) { Serial.println("IMU read failed"); while (true) { motorStop(); delay(100); } }
-    sum += gz; // Board orientation per article: pitch rotation is body Z.
+    sum += IMU_FORWARD_IS_X ? gy : gx;
     delay(2);
   }
   gyroBiasPitch = (float)sum / 1000.0f / GYRO_LSB_PER_DPS;
   int16_t ax, ay, az, gx, gy, gz;
   if (!readImu(ax, ay, az, gx, gy, gz)) { Serial.println("IMU read failed"); while (true) { motorStop(); delay(100); } }
-  // Article mounting: +X up, +Y forward. Sign may need flipping if mounting differs.
-  pitchDeg = atan2f(-(float)ay, (float)ax) * DEG_PER_RAD;
+  // Flat mounting: +Z up. Pitch angle and gyro rate use matching axes.
+  pitchDeg = IMU_FORWARD_IS_X
+      ? atan2f(-(float)ax, (float)az) * DEG_PER_RAD
+      : atan2f((float)ay, (float)az) * DEG_PER_RAD;
   lastImuGoodUs = micros();
 }
 
@@ -174,8 +177,11 @@ void updateBalance(float dt) {
   }
   const uint32_t nowUs = micros();
   lastImuGoodUs = nowUs;
-  const float accelAngle = atan2f(-(float)ay, (float)ax) * DEG_PER_RAD;
-  pitchRateDps = (float)gz / GYRO_LSB_PER_DPS - gyroBiasPitch;
+  const float accelAngle = IMU_FORWARD_IS_X
+      ? atan2f(-(float)ax, (float)az) * DEG_PER_RAD
+      : atan2f((float)ay, (float)az) * DEG_PER_RAD;
+  const int16_t gyroPitchRaw = IMU_FORWARD_IS_X ? gy : gx;
+  pitchRateDps = (float)gyroPitchRaw / GYRO_LSB_PER_DPS - gyroBiasPitch;
   const float k = dt / (FILTER_TAU_S + dt);
   pitchDeg += pitchRateDps * dt;
   pitchDeg += k * (accelAngle - pitchDeg);
@@ -206,17 +212,24 @@ void updateBalance(float dt) {
   speedMps = 0.9f * speedMps + 0.1f * wheelSpeed;
   positionM += (dl + dr) * 0.5f;
 
-  // Position -> speed -> angle -> motor duty cascade, at 20/100/500 Hz.
-  static uint8_t speedPhase = 0, positionPhase = 0;
-  if (++positionPhase >= 25) {
-    positionPhase = 0;
-    targetSpeed = constrain(-POSITION_KP * positionM, -MAX_SPEED_MPS, MAX_SPEED_MPS);
-  }
-  if (++speedPhase >= 5) {
-    speedPhase = 0;
-    const float speedDt = dt * 5.0f;
-    speedIntegral = constrain(speedIntegral + SPEED_KI * (targetSpeed - speedMps) * speedDt, -5.0f, 5.0f);
-    speedAngleOffset = constrain(SPEED_KP * (targetSpeed - speedMps) + speedIntegral, -5.0f, 5.0f);
+  // Position -> speed -> angle cascade. Keep it disabled until encoder signs
+  // and wheel direction are verified; incorrect signs can create runaway.
+  if (ENABLE_MOTION_HOLD) {
+    static uint8_t speedPhase = 0, positionPhase = 0;
+    if (++positionPhase >= 25) {
+      positionPhase = 0;
+      targetSpeed = constrain(-POSITION_KP * positionM, -MAX_SPEED_MPS, MAX_SPEED_MPS);
+    }
+    if (++speedPhase >= 5) {
+      speedPhase = 0;
+      const float speedDt = dt * 5.0f;
+      speedIntegral = constrain(speedIntegral + SPEED_KI * (targetSpeed - speedMps) * speedDt, -5.0f, 5.0f);
+      speedAngleOffset = constrain(SPEED_KP * (targetSpeed - speedMps) + speedIntegral, -5.0f, 5.0f);
+    }
+  } else {
+    targetSpeed = 0.0f;
+    speedIntegral = 0.0f;
+    speedAngleOffset = 0.0f;
   }
   const float angleRef = ANGLE_TRIM_DEG + speedAngleOffset;
   const float angleError = pitchDeg - angleRef;
@@ -251,7 +264,7 @@ void setup() {
     motorStop();
     while (true) {
       Serial.println("[IMU ERROR] MPU-9250/6500 not found at I2C address 0x68 or 0x69.");
-      Serial.println("[IMU ERROR] Check 3.3V, GND, SDA=GPIO21, SCL=GPIO22, and AD0.");
+      Serial.println("[IMU ERROR] Check 3.3V, GND, SDA=GPIO8, SCL=GPIO9, and AD0.");
       Serial.println("[IMU ERROR] Motor outputs remain disabled.");
       Serial.flush();
       delay(2000);
