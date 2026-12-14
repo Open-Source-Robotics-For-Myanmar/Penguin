@@ -30,10 +30,16 @@ float gyroBiasPitch = 0.0f;
 float pitchDeg = 0.0f;
 float pitchRateDps = 0.0f;
 float speedMps = 0.0f;
+float leftSpeedMps = 0.0f;
+float rightSpeedMps = 0.0f;
+float balanceOutputPct = 0.0f;
 float positionM = 0.0f;
 float targetSpeed = 0.0f;
 float targetTurnDps = 0.0f;
 float speedIntegral = 0.0f;
+float positionIntegral = 0.0f;
+float speedDerivativeFiltered = 0.0f;
+float lastSpeedMpsForD = 0.0f;
 float angleIntegral = 0.0f;
 float speedAngleOffset = 0.0f;
 int32_t lastLeftTicks = 0;
@@ -98,6 +104,7 @@ void setMotorEnable(bool enabled) {
 void motorStop() {
   ledcWrite(CH_LEFT_R, 0); ledcWrite(CH_LEFT_L, 0);
   ledcWrite(CH_RIGHT_R, 0); ledcWrite(CH_RIGHT_L, 0);
+  balanceOutputPct = 0.0f;
   setMotorEnable(false);
 }
 
@@ -191,25 +198,36 @@ void updateBalance(float dt) {
     return;
   }
 
-  if (!armed) {
-    motorStop();
-    if (digitalRead(ARM_BUTTON) == LOW && fabsf(pitchDeg) < ARM_WINDOW_DEG) {
-      if (!armStartedMs) armStartedMs = millis();
-      if (millis() - armStartedMs >= ARM_HOLD_MS) {
-        armed = true; setMotorEnable(true); armStartedMs = 0;
-      }
-    } else armStartedMs = 0;
-    return;
-  }
-
+  // Keep encoder velocity telemetry live while disarmed so wheel directions
+  // can be checked with motor power disconnected.
   int32_t lt, rt;
   portENTER_CRITICAL(&encoderMux); lt = leftTicks; rt = rightTicks; portEXIT_CRITICAL(&encoderMux);
   const int32_t dlTicks = lt - lastLeftTicks, drTicks = rt - lastRightTicks;
   lastLeftTicks = lt; lastRightTicks = rt;
   const float metersPerCount = (PI * WHEEL_DIAMETER_M) / COUNTS_PER_WHEEL_REV;
   const float dl = dlTicks * metersPerCount, dr = drTicks * metersPerCount;
-  const float wheelSpeed = (dl + dr) / (2.0f * dt);
+  leftSpeedMps = dl / dt;
+  rightSpeedMps = dr / dt;
+  const float wheelSpeed = (leftSpeedMps + rightSpeedMps) * 0.5f;
   speedMps = 0.9f * speedMps + 0.1f * wheelSpeed;
+
+  if (!armed) {
+    motorStop();
+    if (digitalRead(ARM_BUTTON) == LOW && fabsf(pitchDeg) < ARM_WINDOW_DEG) {
+      if (!armStartedMs) armStartedMs = millis();
+      if (millis() - armStartedMs >= ARM_HOLD_MS) {
+        armed = true;
+        speedIntegral = positionIntegral = angleIntegral = 0.0f;
+        speedDerivativeFiltered = 0.0f;
+        lastSpeedMpsForD = speedMps;
+        speedAngleOffset = 0.0f;
+        setMotorEnable(true);
+        armStartedMs = 0;
+      }
+    } else armStartedMs = 0;
+    return;
+  }
+
   positionM += (dl + dr) * 0.5f;
 
   // Position -> speed -> angle cascade. Keep it disabled until encoder signs
@@ -218,23 +236,64 @@ void updateBalance(float dt) {
     static uint8_t speedPhase = 0, positionPhase = 0;
     if (++positionPhase >= 25) {
       positionPhase = 0;
-      targetSpeed = constrain(-POSITION_KP * positionM, -MAX_SPEED_MPS, MAX_SPEED_MPS);
+      const float positionDt = dt * 25.0f;
+      const float positionError = -positionM;
+      const float positionPD = POSITION_KP * positionError - POSITION_KD * speedMps;
+      const float candidatePositionIntegral = constrain(
+          positionIntegral + POSITION_KI * positionError * positionDt,
+          -POSITION_I_LIMIT_MPS, POSITION_I_LIMIT_MPS);
+      const float candidateTargetSpeed = positionPD + candidatePositionIntegral;
+      if ((candidateTargetSpeed <= MAX_SPEED_MPS && candidateTargetSpeed >= -MAX_SPEED_MPS) ||
+          (candidateTargetSpeed > MAX_SPEED_MPS && positionError < 0.0f) ||
+          (candidateTargetSpeed < -MAX_SPEED_MPS && positionError > 0.0f)) {
+        positionIntegral = candidatePositionIntegral;
+      }
+      targetSpeed = constrain(positionPD + positionIntegral, -MAX_SPEED_MPS, MAX_SPEED_MPS);
     }
     if (++speedPhase >= 5) {
       speedPhase = 0;
       const float speedDt = dt * 5.0f;
-      speedIntegral = constrain(speedIntegral + SPEED_KI * (targetSpeed - speedMps) * speedDt, -5.0f, 5.0f);
-      speedAngleOffset = constrain(SPEED_KP * (targetSpeed - speedMps) + speedIntegral, -5.0f, 5.0f);
+      const float speedError = targetSpeed - speedMps;
+      const float speedRate = (speedMps - lastSpeedMpsForD) / speedDt;
+      lastSpeedMpsForD = speedMps;
+      const float derivativeAlpha = speedDt / (SPEED_D_FILTER_TAU_S + speedDt);
+      speedDerivativeFiltered += derivativeAlpha * (speedRate - speedDerivativeFiltered);
+      const float speedPD = SPEED_KP * speedError - SPEED_KD * speedDerivativeFiltered;
+      const float candidateSpeedIntegral = constrain(
+          speedIntegral + SPEED_KI * speedError * speedDt,
+          -SPEED_I_LIMIT_DEG, SPEED_I_LIMIT_DEG);
+      const float candidateSpeedOffset = speedPD + candidateSpeedIntegral;
+      if ((candidateSpeedOffset <= 5.0f && candidateSpeedOffset >= -5.0f) ||
+          (candidateSpeedOffset > 5.0f && speedError < 0.0f) ||
+          (candidateSpeedOffset < -5.0f && speedError > 0.0f)) {
+        speedIntegral = candidateSpeedIntegral;
+      }
+      speedAngleOffset = constrain(speedPD + speedIntegral, -5.0f, 5.0f);
     }
   } else {
     targetSpeed = 0.0f;
-    speedIntegral = 0.0f;
+    speedIntegral = positionIntegral = 0.0f;
     speedAngleOffset = 0.0f;
+    speedDerivativeFiltered = 0.0f;
+    lastSpeedMpsForD = speedMps;
   }
   const float angleRef = ANGLE_TRIM_DEG + speedAngleOffset;
   const float angleError = pitchDeg - angleRef;
-  angleIntegral = constrain(angleIntegral + ANGLE_KI * angleError * dt, -100.0f, 100.0f);
-  const float balance = constrain(ANGLE_KP * angleError + angleIntegral + ANGLE_KD * pitchRateDps, -100.0f, 100.0f);
+  const float pAndD = ANGLE_KP * angleError + ANGLE_KD * pitchRateDps;
+  const float candidateIntegral = constrain(
+      angleIntegral + ANGLE_KI * angleError * dt,
+      -ANGLE_I_LIMIT_PCT, ANGLE_I_LIMIT_PCT);
+  const float candidateOutput = pAndD + candidateIntegral;
+  // Prevent integral windup at the output limits, but allow the integral to
+  // unwind when the angle error pushes the output back toward its valid range.
+  if ((candidateOutput <= 100.0f && candidateOutput >= -100.0f) ||
+      (candidateOutput > 100.0f && angleError < 0.0f) ||
+      (candidateOutput < -100.0f && angleError > 0.0f)) {
+    angleIntegral = candidateIntegral;
+  }
+  const float balancePid = constrain(pAndD + angleIntegral, -100.0f, 100.0f);
+  const float balance = balancePid * BALANCE_OUTPUT_SIGN;
+  balanceOutputPct = balance;
   const float turn = constrain(targetTurnDps, -MAX_TURN_DPS, MAX_TURN_DPS) * 0.15f;
   const float turnRoom = fmaxf(100.0f - fabsf(balance), 0.0f);
   const float turnLimited = constrain(turn, -turnRoom, turnRoom);
@@ -292,6 +351,11 @@ void loop() {
   static uint32_t lastLogMs = 0;
   if (millis() - lastLogMs >= 100) {
     lastLogMs = millis();
-    Serial.printf("armed=%d pitch=%.2f rate=%.2f speed=%.3f x=%.3f\n", armed, pitchDeg, pitchRateDps, speedMps, positionM);
+    Serial.printf("armed=%d motion_hold=%d v_target=%.3f v_actual=%.3f vL=%.3f vR=%.3f pitch=%.2f rate=%.2f pos_i=%.3f speed_i=%.2f speed_d=%.2f angle_ref=%.2f angle_i=%.1f balance=%.1f x=%.3f\n",
+                  armed, ENABLE_MOTION_HOLD, targetSpeed, speedMps,
+                  leftSpeedMps, rightSpeedMps, pitchDeg, pitchRateDps,
+                  positionIntegral, speedIntegral, speedDerivativeFiltered,
+                  ANGLE_TRIM_DEG + speedAngleOffset, angleIntegral,
+                  balanceOutputPct, positionM);
   }
 }

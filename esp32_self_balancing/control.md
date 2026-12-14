@@ -1,0 +1,52 @@
+# $\color{#00c853}{\text{Self balancing controller လမ်းညွှန်}}$
+
+ဒီစာတမ်းသည် `esp32_self_balancing/src/main.cpp` ရှိ control loop များ၊ gain များနှင့် tuning လုပ်စဉ် လိုက်နာရန်အချက်များကို ရှင်းပြသည်။ PID gain များကို [robot_config.h](./include/robot_config.h) တွင် ပြင်ဆင်နိုင်သည်။
+
+## $\color{red}{\text{Control loop အဆင့်များ}}$
+
+Controller သည် loop ၃ ဆင့်ကို အပြင်ဘက်မှ အတွင်းဘက်သို့ ဆက်ထားသည်။ Angle loop သည် အမြဲအလုပ်လုပ်ပြီး speed နှင့် position loop များကို `ENABLE_MOTION_HOLD` ဖြင့် ဖွင့်/ပိတ်သည်။ လက်ရှိ setting သည် `false` ဖြစ်သည်။
+
+| Loop | အကြိမ်နှုန်း | Input | PID output | လက်ရှိအခြေအနေ |
+|---|---:|---|---|---|
+| Position | 20 Hz | စတင်နေရာမှ ရွေ့သည့်အကွာအဝေး `positionM` | `targetSpeed` (m/s) | `ENABLE_MOTION_HOLD=true` ဖြစ်မှ လည်ပတ်သည် |
+| Wheel speed | 100 Hz | `targetSpeed - speedMps` | `speedAngleOffset` (ဒီဂရီ) | `ENABLE_MOTION_HOLD=true` ဖြစ်မှ လည်ပတ်သည် |
+| Tilt angle | 500 Hz | `pitchDeg - angleRef` နှင့် gyro rate | Motor output (%) | အမြဲလည်ပတ်သည် |
+
+Position PID သည် စက်စတင်နေရာသို့ ပြန်ရောက်စေရန် speed target ထုတ်ပေးသည်။ Speed PID သည် speed error ကို angle reference ပြောင်းလဲမှုအဖြစ် ပြောင်းပေးသည်။ Angle PID သည် pitch ကို angle reference နားတွင်ထိန်းရန် BTS7960 motor များကို မောင်းနှင်သည်။
+
+## $\color{red}{\text{PID term နှင့် လက်ရှိ gain များ}}$
+
+| PID | Proportional | Integral | Derivative | Output ကန့်သတ်ချက် |
+|---|---|---|---|---|
+| Angle | `ANGLE_KP=30` | `ANGLE_KI=30` | `ANGLE_KD=0.30`၊ gyro rate မှတွက်သည် | ±100%; integral ±`ANGLE_I_LIMIT_PCT` (30%) |
+| Speed | `SPEED_KP=5` | `SPEED_KI=1` | `SPEED_KD=0.05`၊ speed ပြောင်းလဲနှုန်းကို low-pass filter လုပ်သည် | angle offset ±5°; integral ±`SPEED_I_LIMIT_DEG` (5°) |
+| Position | `POSITION_KP=1.5` | `POSITION_KI=0.05` | `POSITION_KD=0.02`၊ speed ကို position error ၏ derivative အဖြစ်သုံးသည် | target speed ±`MAX_SPEED_MPS` (0.10 m/s); integral ±`POSITION_I_LIMIT_MPS` (0.05 m/s) |
+
+Angle နှင့် speed loop များတွင် output saturation ဖြစ်ချိန် integral ပိုတက်မသွားစေရန် anti-windup ပါသည်။ Derivative term သည် sensor noise ကို တိုက်ရိုက်မချဲ့စေရန် speed derivative အတွက် `SPEED_D_FILTER_TAU_S` filter ကို သုံးသည်။ ဤ gain များသည် စက်တစ်လုံးချင်းအတွက် အတည်ပြုပြီးသား tuning မဟုတ်ပါ။
+
+## $\color{red}{\text{အကြံပြု tuning အစီအစဉ်}}$
+
+1. စမ်းသပ်ရာတွင် ဘီးများကို မြှောက်ထားပါ သို့မဟုတ် frame ကို restraint လုပ်ပါ။ Battery ဖြတ်ခလုတ်ကို လက်လှမ်းမီရာတွင်ထားပါ။ Battery ကို အပေါ်ဆုံးတွင်မတပ်ဘဲ ဘီးဝင်ရိုးနား၊ အလယ်နှင့်နိမ့်သောနေရာတွင် ခိုင်မြဲစွာတပ်ပါ။
+2. IMU orientation ကိုအရင်စစ်ပါ။ လက်ရှိ mapping သည် IMU ကို အလျားလိုက်ထားပြီး `+Z` အပေါ်၊ `+X` စက်ရှေ့ဟု ယူဆသည်။ `+Y` စက်ရှေ့ဖြစ်လျှင် `IMU_FORWARD_IS_X=false` ထားပါ။ ရှေ့သို့စောင်းသည့်အခါ Serial Monitor ရှိ `pitch` သည် ချောမွေ့စွာ ပြောင်းရမည်။
+3. Motor direction ကို သေချာစစ်ပါ။ ရှေ့သို့စောင်းလျှင် ဘီးနှစ်ဘီးလုံးသည် ရှေ့ဘက်သို့ လှည့်ပြီး စက်အောက်သို့ဝင်လာရမည်။ အပြန်ဘက်သို့လှည့်ပါက `BALANCE_OUTPUT_SIGN` နှင့် `LEFT/RIGHT_MOTOR_SIGN` ကို စစ်ဆေးပါ။ တစ်ဖက်စီကို သီးခြားပြင်ပြီး ပြန်စမ်းပါ။
+4. Angle loop ကို အရင် tune လုပ်ပါ။ စတင်ချိန်တွင် `ANGLE_KI=0` ထားနိုင်သည်။ `ANGLE_KP` ကို အနည်းငယ်စီတိုးပြီး correction မြန်လာမှုကိုကြည့်ပါ။ လျင်မြန်စွာ တုန်ခါပါက `ANGLE_KP` လျှော့ပါ။ ပြန်ခုန်တုန်ခါပါက `ANGLE_KD` ကို အနည်းငယ်စီတိုးပါ။ Balance ရပြီးမှ `ANGLE_KI` ကို သေးငယ်သောတန်ဖိုးမှ ဖြည်းဖြည်းထည့်ပါ။
+5. Angle loop တည်ငြိမ်ပြီးမှ encoder polarity စစ်ပါ။ စက်ကို disarm လုပ်ထားစဉ် motor power ကိုဖြုတ်ပြီး ဘီးနှစ်ဘီးကို တစ်ဘီးစီ ရှေ့သို့လက်ဖြင့်လှည့်ပါ။ Firmware log ရှိ `vL` နှင့် `vR` သည် ရှေ့လှည့်ရာတွင် တူညီသော sign ဖြစ်ရမည်။
+6. Encoder sign နှင့် motor response မှန်ကန်မှသာ `ENABLE_MOTION_HOLD=true` ပြောင်းပါ။ ထို့နောက် speed loop ကို tune လုပ်ပြီး နောက်ဆုံး position loop ကို tune လုပ်ပါ။ တစ်ကြိမ်တွင် gain တစ်ခုသာ ပြောင်းပါ။
+7. `balance` က ±100% တွင် ဆက်တိုက်ကပ်နေပါက gain ထပ်မတိုးပါနှင့်။ Controller သည် output အကန့်အသတ်ကို ရောက်နေပြီဖြစ်သည်။ Motor direction၊ IMU axis/sign၊ power supply voltage, wheel grip နှင့် စက်၏အလေးချိန်တည်နေရာကို အရင်စစ်ပါ။
+
+## $\color{red}{\text{Serial log ဖတ်နည်း}}$
+
+Serial Monitor သည် 100 ms တိုင်း အောက်ပါ value များကို ထုတ်ပေးသည်။
+
+| Field | အဓိပ္ပာယ် |
+|---|---|
+| `v_target`, `v_actual` | Speed loop ၏ target နှင့် encoder မှတိုင်းသော ပျမ်းမျှ speed (m/s) |
+| `vL`, `vR` | ဘယ်/ညာ wheel ၏ signed speed (m/s) |
+| `pitch`, `rate` | IMU tilt angle (degree) နှင့် angular rate (degree/s) |
+| `pos_i`, `speed_i`, `angle_i` | သက်ဆိုင်ရာ PID integral contribution/state |
+| `speed_d` | Filter လုပ်ထားသော speed derivative |
+| `angle_ref` | Angle loop ၏ target tilt (degree) |
+| `balance` | `BALANCE_OUTPUT_SIGN` ထည့်သွင်းပြီးနောက် balance motor command (%) |
+| `motion_hold` | Encoder speed/position loop ဖွင့်ထားခြင်း ရှိ/မရှိ |
+
+`motion_hold=0` ဖြစ်ချိန်တွင် `v_target` သည် `0.000` ဖြစ်မည်။ ထိုအချိန် encoder များသည် balance command ကို မထိန်းချုပ်ပါ။ `vL` နှင့် `vR` ဆန့်ကျင်ဘက် sign ဖြစ်နေပါက encoder direction သို့မဟုတ် physical wheel direction ကို ပြန်စစ်ပါ။

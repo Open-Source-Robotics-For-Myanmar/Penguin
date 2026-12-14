@@ -42,15 +42,22 @@ constexpr float WHEEL_DIAMETER_M = 0.067f;
 constexpr float TRACK_WIDTH_M = 0.160f; // Measure axle-to-axle on your frame
 constexpr float COUNTS_PER_WHEEL_REV = 1320.0f;
 
-// Control starts disabled. The gains below are the article's reported values,
-// but scaling/units depend on firmware conventions: begin with wheels raised.
+// Balance control is disarmed at boot. Angle gains are article starting values;
+// outer-loop gains are initial estimates. Tune on this robot with wheels raised.
 constexpr float ANGLE_KP = 30.0f;       // output percentage per degree
 constexpr float ANGLE_KI = 30.0f;       // percentage / (degree second)
 constexpr float ANGLE_KD = 0.30f;       // percentage / (degree/second)
+constexpr float ANGLE_I_LIMIT_PCT = 30.0f;
 constexpr float ANGLE_TRIM_DEG = 0.3f;
 constexpr float SPEED_KP = 5.0f;        // degree per (m/s)
 constexpr float SPEED_KI = 1.0f;        // degree / (m/s second)
+constexpr float SPEED_KD = 0.05f;       // degree / (m/s^2)
+constexpr float SPEED_I_LIMIT_DEG = 5.0f;
+constexpr float SPEED_D_FILTER_TAU_S = 0.04f;
 constexpr float POSITION_KP = 1.5f;     // (m/s) per metre
+constexpr float POSITION_KI = 0.05f;    // (m/s) per (metre second)
+constexpr float POSITION_KD = 0.02f;    // (m/s) per (m/s)
+constexpr float POSITION_I_LIMIT_MPS = 0.05f;
 // Leave encoder-based speed/position feedback off until wheel and encoder
 // directions are verified on the assembled robot.
 constexpr bool ENABLE_MOTION_HOLD = false;
@@ -68,3 +75,6 @@ constexpr int LEFT_MOTOR_SIGN = 1;
 constexpr int RIGHT_MOTOR_SIGN = -1;
 constexpr int LEFT_ENCODER_SIGN = -1;
 constexpr int RIGHT_ENCODER_SIGN = 1;
+// Reverse the balance correction as a pair if a forward tilt drives both
+// wheels backward instead of under the robot.
+constexpr int BALANCE_OUTPUT_SIGN = -1;
