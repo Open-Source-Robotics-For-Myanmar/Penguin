@@ -217,7 +217,9 @@ void updateBalance(float dt) {
       if (!armStartedMs) armStartedMs = millis();
       if (millis() - armStartedMs >= ARM_HOLD_MS) {
         armed = true;
+        targetSpeed = 0.0f;
         speedIntegral = positionIntegral = angleIntegral = 0.0f;
+        positionM = 0.0f;
         speedDerivativeFiltered = 0.0f;
         lastSpeedMpsForD = speedMps;
         speedAngleOffset = 0.0f;
@@ -230,10 +232,9 @@ void updateBalance(float dt) {
 
   positionM += (dl + dr) * 0.5f;
 
-  // Position -> speed -> angle cascade. Keep it disabled until encoder signs
-  // and wheel direction are verified; incorrect signs can create runaway.
-  if (ENABLE_MOTION_HOLD) {
-    static uint8_t speedPhase = 0, positionPhase = 0;
+  // Keep the position loop independently disabled until speed hold is stable.
+  static uint8_t speedPhase = 0, positionPhase = 0;
+  if (ENABLE_POSITION_HOLD) {
     if (++positionPhase >= 25) {
       positionPhase = 0;
       const float positionDt = dt * 25.0f;
@@ -250,6 +251,12 @@ void updateBalance(float dt) {
       }
       targetSpeed = constrain(positionPD + positionIntegral, -MAX_SPEED_MPS, MAX_SPEED_MPS);
     }
+  } else {
+    positionPhase = 0;
+    targetSpeed = 0.0f;
+    positionIntegral = 0.0f;
+  }
+  if (ENABLE_SPEED_HOLD) {
     if (++speedPhase >= 5) {
       speedPhase = 0;
       const float speedDt = dt * 5.0f;
@@ -263,16 +270,18 @@ void updateBalance(float dt) {
           speedIntegral + SPEED_KI * speedError * speedDt,
           -SPEED_I_LIMIT_DEG, SPEED_I_LIMIT_DEG);
       const float candidateSpeedOffset = speedPD + candidateSpeedIntegral;
-      if ((candidateSpeedOffset <= 5.0f && candidateSpeedOffset >= -5.0f) ||
-          (candidateSpeedOffset > 5.0f && speedError < 0.0f) ||
-          (candidateSpeedOffset < -5.0f && speedError > 0.0f)) {
+      if ((candidateSpeedOffset <= SPEED_ANGLE_LIMIT_DEG &&
+           candidateSpeedOffset >= -SPEED_ANGLE_LIMIT_DEG) ||
+          (candidateSpeedOffset > SPEED_ANGLE_LIMIT_DEG && speedError < 0.0f) ||
+          (candidateSpeedOffset < -SPEED_ANGLE_LIMIT_DEG && speedError > 0.0f)) {
         speedIntegral = candidateSpeedIntegral;
       }
-      speedAngleOffset = constrain(speedPD + speedIntegral, -5.0f, 5.0f);
+      speedAngleOffset = constrain(
+          speedPD + speedIntegral, -SPEED_ANGLE_LIMIT_DEG, SPEED_ANGLE_LIMIT_DEG);
     }
   } else {
-    targetSpeed = 0.0f;
-    speedIntegral = positionIntegral = 0.0f;
+    speedPhase = 0;
+    speedIntegral = 0.0f;
     speedAngleOffset = 0.0f;
     speedDerivativeFiltered = 0.0f;
     lastSpeedMpsForD = speedMps;
@@ -351,8 +360,9 @@ void loop() {
   static uint32_t lastLogMs = 0;
   if (millis() - lastLogMs >= 100) {
     lastLogMs = millis();
-    Serial.printf("armed=%d motion_hold=%d v_target=%.3f v_actual=%.3f vL=%.3f vR=%.3f pitch=%.2f rate=%.2f pos_i=%.3f speed_i=%.2f speed_d=%.2f angle_ref=%.2f angle_i=%.1f balance=%.1f x=%.3f\n",
-                  armed, ENABLE_MOTION_HOLD, targetSpeed, speedMps,
+    Serial.printf("armed=%d arm_low=%d speed_hold=%d position_hold=%d v_target=%.3f v_actual=%.3f vL=%.3f vR=%.3f pitch=%.2f rate=%.2f pos_i=%.3f speed_i=%.2f speed_d=%.2f angle_ref=%.2f angle_i=%.1f balance=%.1f x=%.3f\n",
+                  armed, digitalRead(ARM_BUTTON) == LOW, ENABLE_SPEED_HOLD, ENABLE_POSITION_HOLD,
+                  targetSpeed, speedMps,
                   leftSpeedMps, rightSpeedMps, pitchDeg, pitchRateDps,
                   positionIntegral, speedIntegral, speedDerivativeFiltered,
                   ANGLE_TRIM_DEG + speedAngleOffset, angleIntegral,

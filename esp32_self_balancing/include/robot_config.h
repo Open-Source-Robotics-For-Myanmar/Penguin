@@ -13,7 +13,7 @@ constexpr uint8_t IMU_ADDRESS = 0x68;
 // toward the robot's front instead of its +X axis.
 constexpr bool IMU_FORWARD_IS_X = true;
 
-// Motor 1 is the left wheel; motor 2 is the right wheel.
+// Motor 1 is the right wheel; motor 2 is the left wheel.
 constexpr int M1_RPWM = 4;
 constexpr int M1_LPWM = 5;
 constexpr int M1_REN = 6;
@@ -27,14 +27,14 @@ constexpr int M2_LEN = 15;
 constexpr int M2_ENC_A = 16;
 constexpr int M2_ENC_B = 17;
 
-constexpr int LEFT_RPWM = M1_RPWM;
-constexpr int LEFT_LPWM = M1_LPWM;
-constexpr int RIGHT_RPWM = M2_RPWM;
-constexpr int RIGHT_LPWM = M2_LPWM;
-constexpr int LEFT_ENC_A = M1_ENC_A;
-constexpr int LEFT_ENC_B = M1_ENC_B;
-constexpr int RIGHT_ENC_A = M2_ENC_A;
-constexpr int RIGHT_ENC_B = M2_ENC_B;
+constexpr int LEFT_RPWM = M2_RPWM;
+constexpr int LEFT_LPWM = M2_LPWM;
+constexpr int RIGHT_RPWM = M1_RPWM;
+constexpr int RIGHT_LPWM = M1_LPWM;
+constexpr int LEFT_ENC_A = M2_ENC_A;
+constexpr int LEFT_ENC_B = M2_ENC_B;
+constexpr int RIGHT_ENC_A = M1_ENC_A;
+constexpr int RIGHT_ENC_B = M1_ENC_B;
 constexpr int ARM_BUTTON = 0;     // DevKitC-1 BOOT button; press after boot to arm
 
 // Mechanical / encoder values from the article. Verify encoder count convention.
@@ -44,23 +44,24 @@ constexpr float COUNTS_PER_WHEEL_REV = 1320.0f;
 
 // Balance control is disarmed at boot. Angle gains are article starting values;
 // outer-loop gains are initial estimates. Tune on this robot with wheels raised.
-constexpr float ANGLE_KP = 30.0f;       // output percentage per degree
-constexpr float ANGLE_KI = 30.0f;       // percentage / (degree second)
-constexpr float ANGLE_KD = 0.30f;       // percentage / (degree/second)
+constexpr float ANGLE_KP = 15.0f;       // output percentage per degree
+constexpr float ANGLE_KI = 0.0f;        // Keep I disabled during initial angle-loop tuning
+constexpr float ANGLE_KD = 0.36f;       // percentage / (degree/second)
 constexpr float ANGLE_I_LIMIT_PCT = 30.0f;
 constexpr float ANGLE_TRIM_DEG = 0.3f;
-constexpr float SPEED_KP = 5.0f;        // degree per (m/s)
-constexpr float SPEED_KI = 1.0f;        // degree / (m/s second)
+constexpr float SPEED_KP = 3.0f;        // degree per (m/s)
+constexpr float SPEED_KI = 0.5f;        // degree / (m/s second)
 constexpr float SPEED_KD = 0.05f;       // degree / (m/s^2)
-constexpr float SPEED_I_LIMIT_DEG = 5.0f;
+constexpr float SPEED_I_LIMIT_DEG = 1.0f;
+constexpr float SPEED_ANGLE_LIMIT_DEG = 2.0f;
 constexpr float SPEED_D_FILTER_TAU_S = 0.04f;
 constexpr float POSITION_KP = 1.5f;     // (m/s) per metre
 constexpr float POSITION_KI = 0.05f;    // (m/s) per (metre second)
 constexpr float POSITION_KD = 0.02f;    // (m/s) per (m/s)
 constexpr float POSITION_I_LIMIT_MPS = 0.05f;
-// Leave encoder-based speed/position feedback off until wheel and encoder
-// directions are verified on the assembled robot.
-constexpr bool ENABLE_MOTION_HOLD = false;
+// Speed hold brakes drift; position hold stays off until the speed loop is stable.
+constexpr bool ENABLE_SPEED_HOLD = true;
+constexpr bool ENABLE_POSITION_HOLD = false;
 
 constexpr float MAX_TILT_DEG = 25.0f;
 constexpr float MAX_SPEED_MPS = 0.10f;   // conservative initial limit
@@ -71,10 +72,10 @@ constexpr uint32_t PWM_HZ = 8000;
 constexpr uint16_t PWM_MAX = (1U << PWM_BITS) - 1;
 
 // Change signs after checking motor directions and encoder signs with wheels up.
-constexpr int LEFT_MOTOR_SIGN = 1;
-constexpr int RIGHT_MOTOR_SIGN = -1;
+constexpr int LEFT_MOTOR_SIGN = -1;
+constexpr int RIGHT_MOTOR_SIGN = 1;
 constexpr int LEFT_ENCODER_SIGN = -1;
-constexpr int RIGHT_ENCODER_SIGN = 1;
+constexpr int RIGHT_ENCODER_SIGN = -1;
 // Reverse the balance correction as a pair if a forward tilt drives both
 // wheels backward instead of under the robot.
 constexpr int BALANCE_OUTPUT_SIGN = -1;
