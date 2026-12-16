@@ -13,6 +13,14 @@ constexpr uint8_t IMU_ADDRESS = 0x68;
 // toward the robot's front instead of its +X axis.
 constexpr bool IMU_FORWARD_IS_X = true;
 
+// AP mode lets the laptop connect directly to the robot's Wi-Fi network.
+constexpr char ROBOT_AP_SSID[] = "Penguin";
+constexpr char ROBOT_AP_PASSWORD[] = "hello123"; // Replace locally with an 8+ character password.
+constexpr uint8_t ROBOT_AP_IP[] = {192, 168, 4, 1};
+constexpr uint32_t REMOTE_COMMAND_TIMEOUT_MS = 400;
+constexpr float REMOTE_MAX_SPEED_MPS = 0.10f;
+constexpr float REMOTE_MAX_TURN_DPS = 10.0f;
+
 // Motor 1 is the right wheel; motor 2 is the left wheel.
 constexpr int M1_RPWM = 4;
 constexpr int M1_LPWM = 5;
@@ -49,9 +57,9 @@ constexpr float ANGLE_KI = 0.0f;        // Keep I disabled during initial angle-
 constexpr float ANGLE_KD = 0.36f;       // percentage / (degree/second)
 constexpr float ANGLE_I_LIMIT_PCT = 30.0f;
 constexpr float ANGLE_TRIM_DEG = 0.3f;
-constexpr float SPEED_KP = 3.0f;        // degree per (m/s)
+constexpr float SPEED_KP = 3.0f;        // degree per (m/s); restored after speed-loop oscillation
 constexpr float SPEED_KI = 0.5f;        // degree / (m/s second)
-constexpr float SPEED_KD = 0.05f;       // degree / (m/s^2)
+constexpr float SPEED_KD = 0.08f;       // degree / (m/s^2)
 constexpr float SPEED_I_LIMIT_DEG = 1.0f;
 constexpr float SPEED_ANGLE_LIMIT_DEG = 2.0f;
 constexpr float SPEED_D_FILTER_TAU_S = 0.04f;

@@ -1,5 +1,7 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <WiFi.h>
+#include <WebServer.h>
 #include <math.h>
 #include "robot_config.h"
 
@@ -19,6 +21,38 @@ constexpr uint32_t ARM_HOLD_MS = 200;
 constexpr uint32_t IMU_FAIL_MS = 10;
 constexpr uint8_t CH_LEFT_R = 0, CH_LEFT_L = 1, CH_RIGHT_R = 2, CH_RIGHT_L = 3;
 constexpr uint8_t REG_WHO_AM_I = 0x75;
+WebServer webServer(80);
+
+const char CONTROL_PAGE[] PROGMEM = R"rawliteral(
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Penguin robot control</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#101820;color:#eef;margin:0;padding:20px;text-align:center}
+h1{margin:8px}p{color:#bdc8d4}.pad{display:grid;grid-template-columns:repeat(3, minmax(76px,110px));gap:12px;justify-content:center;margin:24px auto}
+button{height:76px;border:0;border-radius:14px;background:#176b87;color:white;font-size:19px;font-weight:700;touch-action:none}
+button:active{background:#25a1bd}.stop{background:#a83232}.hint{font-size:14px;line-height:1.5;max-width:520px;margin:12px auto}
+</style></head><body>
+<h1>Penguin</h1><p>Balance robot drive</p>
+<div class="pad">
+<span></span><button id="forward">Forward</button><span></span>
+<button id="left">Turn left</button><button class="stop" id="stop">STOP</button><button id="right">Turn right</button>
+<span></span><button id="backward">Backward</button><span></span>
+</div>
+<p class="hint">Hold a button or use arrow keys / W A S D. Releasing sends stop. Commands time out automatically. The robot must first be armed with its physical BOOT button.</p>
+<script>
+let v=0,t=0,timer=null;
+function send(){fetch(`/drive?v=${v.toFixed(3)}&t=${t.toFixed(1)}`,{cache:'no-store'}).catch(()=>{});}
+function setDrive(nv,nt){v=nv;t=nt;send();if(timer)clearInterval(timer);timer=setInterval(send,120);}
+function stop(){v=0;t=0;send();if(timer){clearInterval(timer);timer=null;}}
+function bind(id,nv,nt){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();setDrive(nv,nt)});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,stop));}
+bind('forward',1.0,0);bind('backward',-1.0,0);bind('left',0,10);bind('right',0,-10);
+document.getElementById('stop').addEventListener('pointerdown',e=>{e.preventDefault();stop()});
+const keys={ArrowUp:[1.0,0],w:[1.0,0],ArrowDown:[-1.0,0],s:[-1.0,0],ArrowLeft:[0,10],a:[0,10],ArrowRight:[0,-10],d:[0,-10]};
+window.addEventListener('keydown',e=>{const c=keys[e.key];if(c){e.preventDefault();setDrive(c[0],c[1]);}});
+window.addEventListener('keyup',e=>{if(keys[e.key])stop();});window.addEventListener('blur',stop);
+</script></body></html>
+)rawliteral";
 
 volatile int32_t leftTicks = 0;
 volatile int32_t rightTicks = 0;
@@ -49,6 +83,11 @@ uint32_t lastControlUs = 0;
 uint32_t armStartedMs = 0;
 bool armed = false;
 uint8_t imuAddress = IMU_ADDRESS;
+portMUX_TYPE remoteCommandMux = portMUX_INITIALIZER_UNLOCKED;
+float remoteSpeedCommand = 0.0f;
+float remoteTurnCommand = 0.0f;
+uint32_t remoteCommandAtMs = 0;
+bool remoteCommandReceived = false;
 
 inline int8_t IRAM_ATTR quadratureDelta(uint8_t previous, uint8_t current) {
   const uint8_t transition = (previous << 2) | current;
@@ -106,6 +145,91 @@ void motorStop() {
   ledcWrite(CH_RIGHT_R, 0); ledcWrite(CH_RIGHT_L, 0);
   balanceOutputPct = 0.0f;
   setMotorEnable(false);
+}
+
+void setRemoteCommand(float speedMpsCommand, float turnDpsCommand) {
+  portENTER_CRITICAL(&remoteCommandMux);
+  remoteSpeedCommand = constrain(speedMpsCommand, -REMOTE_MAX_SPEED_MPS, REMOTE_MAX_SPEED_MPS);
+  remoteTurnCommand = constrain(turnDpsCommand, -REMOTE_MAX_TURN_DPS, REMOTE_MAX_TURN_DPS);
+  remoteCommandAtMs = millis();
+  remoteCommandReceived = true;
+  portEXIT_CRITICAL(&remoteCommandMux);
+}
+
+void clearRemoteCommand() {
+  portENTER_CRITICAL(&remoteCommandMux);
+  remoteSpeedCommand = 0.0f;
+  remoteTurnCommand = 0.0f;
+  remoteCommandAtMs = 0;
+  remoteCommandReceived = false;
+  portEXIT_CRITICAL(&remoteCommandMux);
+}
+
+bool getFreshRemoteCommand(float &speedMpsCommand, float &turnDpsCommand) {
+  const uint32_t nowMs = millis();
+  portENTER_CRITICAL(&remoteCommandMux);
+  const bool fresh = remoteCommandReceived &&
+      (uint32_t)(nowMs - remoteCommandAtMs) <= REMOTE_COMMAND_TIMEOUT_MS;
+  speedMpsCommand = fresh ? remoteSpeedCommand : 0.0f;
+  turnDpsCommand = fresh ? remoteTurnCommand : 0.0f;
+  portEXIT_CRITICAL(&remoteCommandMux);
+  return fresh;
+}
+
+void handleDriveRequest() {
+  if (!webServer.hasArg("v") || !webServer.hasArg("t")) {
+    webServer.send(400, "application/json", "{\"error\":\"provide v and t\"}");
+    return;
+  }
+  const float requestedSpeed = webServer.arg("v").toFloat();
+  const float requestedTurn = webServer.arg("t").toFloat();
+  if (!isfinite(requestedSpeed) || !isfinite(requestedTurn)) {
+    webServer.send(400, "application/json", "{\"error\":\"invalid command\"}");
+    return;
+  }
+  setRemoteCommand(requestedSpeed, requestedTurn);
+  webServer.send(200, "application/json", "{\"ok\":true}");
+}
+
+void wifiServerTask(void *parameter) {
+  (void)parameter;
+  webServer.on("/", HTTP_GET, []() {
+    webServer.send_P(200, "text/html", CONTROL_PAGE);
+  });
+  webServer.on("/drive", HTTP_GET, handleDriveRequest);
+  webServer.on("/stop", HTTP_GET, []() {
+    setRemoteCommand(0.0f, 0.0f);
+    webServer.send(200, "application/json", "{\"ok\":true}");
+  });
+
+  WiFi.mode(WIFI_AP);
+  WiFi.setSleep(false);
+  const IPAddress apIp(ROBOT_AP_IP[0], ROBOT_AP_IP[1], ROBOT_AP_IP[2], ROBOT_AP_IP[3]);
+  const IPAddress subnet(255, 255, 255, 0);
+  if (!WiFi.softAPConfig(apIp, apIp, subnet)) {
+    Serial.println("[WiFi] AP IP configuration failed; trying the default AP address.");
+  }
+  bool apStarted = false;
+  uint32_t retryAtMs = 0;
+  for (;;) {
+    if (!apStarted && (int32_t)(millis() - retryAtMs) >= 0) {
+      apStarted = WiFi.softAP(ROBOT_AP_SSID, ROBOT_AP_PASSWORD);
+      if (apStarted) {
+        webServer.begin();
+        Serial.printf("[WiFi] Robot AP '%s' ready; join it and open http://%s/\n",
+                      ROBOT_AP_SSID, WiFi.softAPIP().toString().c_str());
+      } else {
+        Serial.println("[WiFi] AP start failed; retrying in 5 seconds.");
+        retryAtMs = millis() + 5000U;
+      }
+    }
+    if (apStarted) {
+      webServer.handleClient();
+      vTaskDelay(pdMS_TO_TICKS(1));
+    } else {
+      vTaskDelay(pdMS_TO_TICKS(100));
+    }
+  }
 }
 
 void IRAM_ATTR leftEncoderISR() {
@@ -223,6 +347,7 @@ void updateBalance(float dt) {
         speedDerivativeFiltered = 0.0f;
         lastSpeedMpsForD = speedMps;
         speedAngleOffset = 0.0f;
+        clearRemoteCommand();
         setMotorEnable(true);
         armStartedMs = 0;
       }
@@ -232,9 +357,19 @@ void updateBalance(float dt) {
 
   positionM += (dl + dr) * 0.5f;
 
+  float requestedSpeedMps = 0.0f;
+  float requestedTurnDps = 0.0f;
+  const bool remoteCommandFresh = getFreshRemoteCommand(requestedSpeedMps, requestedTurnDps);
+  targetTurnDps = remoteCommandFresh ? requestedTurnDps : 0.0f;
+
   // Keep the position loop independently disabled until speed hold is stable.
   static uint8_t speedPhase = 0, positionPhase = 0;
-  if (ENABLE_POSITION_HOLD) {
+  if (remoteCommandFresh) {
+    // Laptop velocity commands override position return-to-origin while held.
+    targetSpeed = constrain(requestedSpeedMps, -REMOTE_MAX_SPEED_MPS, REMOTE_MAX_SPEED_MPS);
+    positionIntegral = 0.0f;
+    positionPhase = 0;
+  } else if (ENABLE_POSITION_HOLD) {
     if (++positionPhase >= 25) {
       positionPhase = 0;
       const float positionDt = dt * 25.0f;
@@ -348,6 +483,11 @@ void setup() {
   calibrateGyro();
   lastControlUs = micros();
   Serial.println("Ready. Hold BOOT while upright for 200 ms to arm.");
+  const BaseType_t wifiTaskResult = xTaskCreatePinnedToCore(
+      wifiServerTask, "penguin_wifi", 8192, nullptr, 1, nullptr, 0);
+  if (wifiTaskResult != pdPASS) {
+    Serial.println("[WiFi] Could not start control server task.");
+  }
 }
 
 void loop() {

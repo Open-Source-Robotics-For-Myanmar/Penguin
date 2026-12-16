@@ -16,12 +16,20 @@ Controller သည် loop ၃ ဆင့်ကို အပြင်ဘက်မ�
 
 Position PID သည် arm လုပ်ချိန်တွင် သတ်မှတ်သောနေရာသို့ ပြန်ရောက်စေရန် speed target ထုတ်ပေးသည်။ Speed PID သည် speed error ကို angle reference ပြောင်းလဲမှုအဖြစ် ပြောင်းပေးသည်။ Angle PID သည် pitch ကို angle reference နားတွင်ထိန်းရန် BTS7960 motor များကို မောင်းနှင်သည်။
 
+## $\color{red}{\text{Robot AP သို့ laptop ချိတ်၍ မောင်းနှင်ခြင်း}}$
+
+Firmware သည် AP mode ဖြင့် `ROBOT_AP_SSID="Penguin"` network ကို robot ပေါ်မှာ တိုက်ရိုက်ဖန်တီးသည်။ `robot_config.h` ထဲရှိ `ROBOT_AP_PASSWORD` ကို ကိုယ့်စကားဝှက်ဖြင့် ပြင်ပါ။ Password သည် အနည်းဆုံး 8 characters ရှိရမည်။ Laptop ၏ Wi-Fi စာရင်းမှ `Penguin` ကိုရွေး၍ ထိုစကားဝှက်ဖြင့် ချိတ်ပါ။ Router မလိုပါ။
+
+Robot ၏ AP IP သည် `192.168.4.1` ဖြစ်သည်။ Browser မှာ `http://192.168.4.1/` ကိုဖွင့်ပါ။ လက်ရှိ web ခလုတ်များသည် forward/backward target `1.0 m/s` ပေးပြီး `REMOTE_MAX_SPEED_MPS` ဖြင့် ကန့်သတ်သည်။ ဘယ်/ညာလှည့်ရန် `10 degree/s` အထိ ခလုတ်များနှင့် arrow key သို့မဟုတ် `W A S D` ကိုသုံးနိုင်သည်။ ခလုတ်လွှတ်သည့်အခါ speed နှင့် turn target သုညသို့ပြန်ပို့သည်။ Command အသစ်မရောက်ဘဲ 400 ms ကျော်ပါက firmware က target နှစ်ခုလုံးကို သုညထားသည်။ `1.0 m/s` သည် မြန်သော target ဖြစ်သောကြောင့် robot ကို မြှောက်ထားပြီးစမ်းကာ လက်တွေ့စမ်းသပ်ရာတွင် `REMOTE_MAX_SPEED_MPS` ကို နိမ့်သည့်တန်ဖိုးမှ စတင်ပါ။
+
+Web control က robot ကို arm မလုပ်ပါ။ IMU calibration ပြီးပြီး Serial Monitor မှာ ready message ပေါ်မှသာ BOOT ခလုတ်ဖြင့် ကိုယ်တိုင် arm လုပ်ပါ။ Web page သည် authentication မပါသောကြောင့် robot ၏ AP password ကို အခြားသူများနှင့် မမျှဝေပါနှင့်။ ပထမ remote drive စမ်းသပ်မှုများတွင် ဘီးများကို မြှောက်ထားပြီး power switch ကို လက်လှမ်းမီရာတွင်ထားပါ။
+
 ## $\color{red}{\text{PID term နှင့် လက်ရှိ gain များ}}$
 
 | PID | Proportional | Integral | Derivative | Output ကန့်သတ်ချက် |
 |---|---|---|---|---|
 | Angle | `ANGLE_KP=15` | `ANGLE_KI=0` (initial tuning) | `ANGLE_KD=0.36`၊ gyro rate မှတွက်သည် | ±100%; integral ±`ANGLE_I_LIMIT_PCT` (30%) |
-| Speed | `SPEED_KP=3.0` | `SPEED_KI=0.5` | `SPEED_KD=0.05`၊ speed ပြောင်းလဲနှုန်းကို low-pass filter လုပ်သည် | angle offset ±`SPEED_ANGLE_LIMIT_DEG` (2°); integral ±`SPEED_I_LIMIT_DEG` (1°) |
+| Speed | `SPEED_KP=3.0` | `SPEED_KI=0.5` | `SPEED_KD=0.08`၊ speed ပြောင်းလဲနှုန်းကို low-pass filter လုပ်သည် | angle offset ±`SPEED_ANGLE_LIMIT_DEG` (2°); integral ±`SPEED_I_LIMIT_DEG` (1°) |
 | Position | `POSITION_KP=1.5` | `POSITION_KI=0.05` | `POSITION_KD=0.02`၊ speed ကို position error ၏ derivative အဖြစ်သုံးသည် | target speed ±`MAX_SPEED_MPS` (0.10 m/s); integral ±`POSITION_I_LIMIT_MPS` (0.05 m/s) |
 
 Angle နှင့် speed loop များတွင် output saturation ဖြစ်ချိန် integral ပိုတက်မသွားစေရန် anti-windup ပါသည်။ ပထမဆုံး angle-loop tuning အတွင်း `ANGLE_KI=0` ထားပြီး P/D response တည်ငြိမ်မှသာ I ကို သေးငယ်သောတန်ဖိုးဖြင့် စတင်ပါ။ Derivative term သည် sensor noise ကို တိုက်ရိုက်မချဲ့စေရန် speed derivative အတွက် `SPEED_D_FILTER_TAU_S` filter ကို သုံးသည်။ ဤ gain များသည် စက်တစ်လုံးချင်းအတွက် အတည်ပြုပြီးသား tuning မဟုတ်ပါ။
