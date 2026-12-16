@@ -1,4 +1,4 @@
 # $\color{#00c853}{\text{Markdown ဖိုင်စာရင်း}}$
 
 - [README.md](./README.md) : Penguin repository နှင့် project များ၏ အကျဉ်းချုပ်၊ setup နှင့် wiring လမ်းညွှန်
-- [esp32_self_balancing/control.md](./esp32_self_balancing/control.md) : Self-balancing robot ၏ angle, speed, position PID loop များ၊ tuning အစီအစဉ်နှင့် Serial log ဖတ်နည်း
+- [esp32_self_balancing/control.md](./esp32_self_balancing/control.md) : Self-balancing robot ၏ control parameter များ၊ PID loop များ၊ tuning အစီအစဉ်နှင့် Serial log ဖတ်နည်း

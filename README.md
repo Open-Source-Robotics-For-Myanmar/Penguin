@@ -81,7 +81,7 @@ This provides standard ROS 2 topics directly, but the encoder odometry is open-l
 
 ## $\color{red}{\text{ESP32 ကိုယ်တိုင် ဟန်ချက်ထိန်းခြင်း PlatformIO}}$
 
-`esp32_self_balancing/` သည် ESP32-S3 N16R8 (WROOM-1, 16 MB QIO flash နှင့် 8 MB OPI PSRAM), MPU-9250/6500, BTS7960 driver နှင့် encoder motor များအတွက် သီးခြား PlatformIO firmware ဖြစ်သည်။ PlatformIO သည် S3 DevKitC-1 board profile ကိုသုံးပြီး N16R8 memory settings ကို override လုပ်ထားသည်။ USB CDC on boot ကိုဖွင့်ထားသောကြောင့် ESP32-S3 native USB port ကို Serial Monitor အတွက် သုံးနိုင်သည်။ 500 Hz balance controller ကို ESP32 ပေါ်တွင် တိုက်ရိုက် run သည်။ ROS နှင့် Wi-Fi မလိုပါ။ အထက်ပါ micro-ROS sketch သည် differential-drive controller သီးခြားဖြစ်ပြီး ဟန်ချက်ထိန်းမပေးပါ။
+`esp32_self_balancing/` သည် ESP32-S3 N16R8 (WROOM-1, 16 MB QIO flash နှင့် 8 MB OPI PSRAM), MPU-9250/6500, BTS7960 driver နှင့် encoder motor များအတွက် သီးခြား PlatformIO firmware ဖြစ်သည်။ PlatformIO သည် S3 DevKitC-1 board profile ကိုသုံးပြီး N16R8 memory settings ကို override လုပ်ထားသည်။ USB CDC on boot ကိုဖွင့်ထားသောကြောင့် ESP32-S3 native USB port ကို Serial Monitor အတွက် သုံးနိုင်သည်။ 500 Hz balance controller ကို ESP32 ပေါ်တွင် တိုက်ရိုက် run သည်။ Balance အတွက် ROS မလိုပါ။ Robot AP သို့ laptop ချိတ်ပြီး browser မှ မောင်းနှင်ပုံကို [control.md](./esp32_self_balancing/control.md) တွင်ဖော်ပြထားသည်။ အထက်ပါ micro-ROS sketch သည် differential-drive controller သီးခြားဖြစ်ပြီး ဟန်ချက်ထိန်းမပေးပါ။
 
 Repo root မှ build၊ upload နှင့် serial log ကြည့်ရန်:
 
@@ -90,6 +90,28 @@ pio run -d esp32_self_balancing
 pio run -d esp32_self_balancing -t upload
 pio device monitor -d esp32_self_balancing -b 115200
 ```
+
+### $\color{cyan}{\text{Linux မှာ တည်ငြိမ်သော USB device name သတ်မှတ်ခြင်း}}$
+
+Linux က ESP32-S3 ကို reset လုပ်တိုင်း `/dev/ttyACM0` နံပါတ် ပြောင်းနိုင်သည်။ အောက်ပါ udev rule သည် ချိတ်ထားသော Espressif USB-JTAG/Serial device ၏ USB ID နှင့် serial number ကို match လုပ်ပြီး `/dev/penguin_bot` symlink ဖန်တီးပေးသည်။ ESP32 serial number သည် စက်တစ်လုံးချင်းစီအလိုက် ကွဲပြားသည်။ ဤ rule သည် ယခုစက်၏ serial `F8:5B:1B:8E:B7:60` အတွက်သာ ဖြစ်သည်။
+
+Repo root မှ rule ကို install လုပ်ပြီး reload လုပ်ပါ။ လက်ရှိစက်ပေါ် rule ချက်ချင်းသက်ရောက်ရန် `ttyACM0` ကို အောက်ပါ trigger command တွင်အသုံးပြုထားသည်။ Device အမည်ကွဲလျှင် `ls /sys/class/tty/` မှ လက်ရှိ `ttyACM*` အမည်ကိုသုံးပါ။
+
+```bash
+sudo rm -f /etc/udev/rules.d/99-esp32-balancer.rules /etc/udev/rules.d/99-pengunbot.rules
+sudo install -D -m 0644 esp32_self_balancing/udev/99-penguin-bot.rules /etc/udev/rules.d/99-penguin-bot.rules
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=add --subsystem-match=tty --sysname-match=ttyACM0
+ls -l /dev/penguin_bot
+```
+
+Serial monitor ဖွင့်ခြင်းက ESP32 ကို reset/disarm လုပ်နိုင်သည်။ Robot ကို disarm လုပ်ပြီး လုံခြုံအောင်ထားမှ monitor ချိတ်ပါ။ Log ရယူရန်:
+
+```bash
+bash esp32_self_balancing/capture_balance_log.sh /dev/penguin_bot
+```
+
+Rule မတပ်ဆင်ရသေးလျှင်လည်း ESP32 ၏ `/dev/serial/by-id/` symlink ကို port အဖြစ်ပေးနိုင်သည်။
 
 `esp32_self_balancing/include/robot_config.h` ရှိ default pin များ:
 
