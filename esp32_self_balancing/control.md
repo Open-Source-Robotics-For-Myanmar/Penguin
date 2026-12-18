@@ -111,3 +111,16 @@ Serial Monitor သည် 10 Hz (100 ms) တိုင်း အောက်ပါ
 | `speed_hold`, `position_hold` | Speed နှင့် position loop တစ်ခုစီ ဖွင့်ထားခြင်း ရှိ/မရှိ |
 
 Remote command မရှိ၊ `position_hold=0` ဖြစ်ချိန်တွင် `v_target` သည် `0.000` ဖြစ်သည်။ သို့သော် `speed_hold=1` ဖြစ်မှသာ speed loop က wheel speed ကို သုညနားတွင် ထိန်းရန်ကြိုးစားသည်။ `speed_hold=0` ဖြစ်လျှင် encoder feedback သည် balance command ကို မထိန်းချုပ်ပါ။ `vL` နှင့် `vR` ဆန့်ကျင်ဘက် sign ဖြစ်နေပါက encoder direction သို့မဟုတ် physical wheel direction ကို ပြန်စစ်ပါ။
+
+## $\color{red}{\text{PID Serial Plotter debug mode}}$
+
+`include/robot_config.h` ထဲရှိ `PID_PLOT_DEBUG` ကို `0` မှ `1` သို့ပြောင်းပြီး firmware ကို build/upload လုပ်ပါ။ VS Code တွင် Teleplot extension ထည့်ပြီး PlatformIO Serial Monitor ကိုပိတ်ပါ။ Teleplot တွင် board ၏ serial port (လက်ရှိ `platformio.ini` တွင် `/dev/penguin_bot`) နှင့် 115200 baud ရွေးပါ။ Debug mode သည် ပုံမှန်စာသား log အစား `>name:value` တစ်ကြောင်းစီဖြင့် 10 Hz တွင် series များထုတ်ပေးသည်။ Teleplot ဘယ်ဘက်ရှိ telemetry စာရင်းမှ လိုချင်သော series များကို graph dashboard ပေါ်သို့ drag လုပ်ပါ။
+
+| Series | အဓိပ္ပာယ် |
+|---|---|
+| `pos_sp`, `pos_pv`, `pos_out` | Position target (လက်ရှိ origin `0 m`), တိုင်းထားသော position (m), position loop ၏ speed output (m/s) |
+| `speed_sp`, `speed_pv`, `speed_out` | Speed target နှင့် encoder speed (m/s), speed loop ၏ angle output (degree) |
+| `angle_sp`, `angle_pv`, `angle_out` | Pitch target နှင့် IMU pitch (degree), balance output command (%) |
+| `pwm_left`, `pwm_right` | Motor polarity ထည့်ပြီးနောက် ဘယ်/ညာ motor သို့ပေးသည့် signed PWM command (%) |
+
+Position သို့မဟုတ် speed loop ပိတ်ထားပါက သက်ဆိုင်ရာ output trace သည် သုညဖြစ်မည်။ Remote drive command үед position loop ကိုကျော်သွားသောကြောင့် `pos_out` သည် သုညဖြစ်သည်။ Series အားလုံးသည် တူညီသော graph scale ပေါ်တွင်ရှိပြီး unit မတူသောကြောင့် speed trace ကို zoom လုပ်ရန် လိုနိုင်သည်။ ပုံမှန် text log ပြန်လိုပါက `PID_PLOT_DEBUG` ကို `0` ပြန်ထားပြီး rebuild/upload လုပ်ပါ။

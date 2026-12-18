@@ -67,7 +67,10 @@ float speedMps = 0.0f;
 float leftSpeedMps = 0.0f;
 float rightSpeedMps = 0.0f;
 float balanceOutputPct = 0.0f;
+float leftPwmCommandPct = 0.0f;
+float rightPwmCommandPct = 0.0f;
 float positionM = 0.0f;
+float positionPidOutputMps = 0.0f;
 float targetSpeed = 0.0f;
 float targetTurnDps = 0.0f;
 float speedIntegral = 0.0f;
@@ -125,11 +128,12 @@ bool readImu(int16_t &ax, int16_t &ay, int16_t &az, int16_t &gx, int16_t &gy, in
   return true;
 }
 
-void motorWrite(uint8_t channelA, uint8_t channelB, float percent, int sign) {
+float motorWrite(uint8_t channelA, uint8_t channelB, float percent, int sign) {
   percent = constrain(percent * sign, -100.0f, 100.0f);
   const uint16_t duty = (uint16_t)(fabsf(percent) * PWM_MAX / 100.0f);
   ledcWrite(channelA, percent > 0 ? duty : 0);
   ledcWrite(channelB, percent < 0 ? duty : 0);
+  return percent;
 }
 
 void setMotorEnable(bool enabled) {
@@ -144,6 +148,8 @@ void motorStop() {
   ledcWrite(CH_LEFT_R, 0); ledcWrite(CH_LEFT_L, 0);
   ledcWrite(CH_RIGHT_R, 0); ledcWrite(CH_RIGHT_L, 0);
   balanceOutputPct = 0.0f;
+  leftPwmCommandPct = 0.0f;
+  rightPwmCommandPct = 0.0f;
   setMotorEnable(false);
 }
 
@@ -342,6 +348,7 @@ void updateBalance(float dt) {
       if (millis() - armStartedMs >= ARM_HOLD_MS) {
         armed = true;
         targetSpeed = 0.0f;
+        positionPidOutputMps = 0.0f;
         speedIntegral = positionIntegral = angleIntegral = 0.0f;
         positionM = 0.0f;
         speedDerivativeFiltered = 0.0f;
@@ -367,6 +374,7 @@ void updateBalance(float dt) {
   if (remoteCommandFresh) {
     // Laptop velocity commands override position return-to-origin while held.
     targetSpeed = constrain(requestedSpeedMps, -REMOTE_MAX_SPEED_MPS, REMOTE_MAX_SPEED_MPS);
+    positionPidOutputMps = 0.0f;
     positionIntegral = 0.0f;
     positionPhase = 0;
   } else if (ENABLE_POSITION_HOLD) {
@@ -385,11 +393,13 @@ void updateBalance(float dt) {
         positionIntegral = candidatePositionIntegral;
       }
       targetSpeed = constrain(positionPD + positionIntegral, -MAX_SPEED_MPS, MAX_SPEED_MPS);
+      positionPidOutputMps = targetSpeed;
     }
   } else {
     positionPhase = 0;
     targetSpeed = 0.0f;
     positionIntegral = 0.0f;
+    positionPidOutputMps = 0.0f;
   }
   if (ENABLE_SPEED_HOLD) {
     if (++speedPhase >= 5) {
@@ -442,8 +452,8 @@ void updateBalance(float dt) {
   const float turnRoom = fmaxf(100.0f - fabsf(balance), 0.0f);
   const float turnLimited = constrain(turn, -turnRoom, turnRoom);
   setMotorEnable(true);
-  motorWrite(CH_LEFT_R, CH_LEFT_L, balance - turnLimited, LEFT_MOTOR_SIGN);
-  motorWrite(CH_RIGHT_R, CH_RIGHT_L, balance + turnLimited, RIGHT_MOTOR_SIGN);
+  leftPwmCommandPct = motorWrite(CH_LEFT_R, CH_LEFT_L, balance - turnLimited, LEFT_MOTOR_SIGN);
+  rightPwmCommandPct = motorWrite(CH_RIGHT_R, CH_RIGHT_L, balance + turnLimited, RIGHT_MOTOR_SIGN);
 }
 } // namespace
 
@@ -500,6 +510,17 @@ void loop() {
   static uint32_t lastLogMs = 0;
   if (millis() - lastLogMs >= 100) {
     lastLogMs = millis();
+#if PID_PLOT_DEBUG
+    // Teleplot serial input requires one >name:value telemetry per line.
+    Serial.printf(">pos_sp:0.000\n>pos_pv:%.3f\n>pos_out:%.3f\n"
+                  ">speed_sp:%.3f\n>speed_pv:%.3f\n>speed_out:%.3f\n"
+                  ">angle_sp:%.2f\n>angle_pv:%.2f\n>angle_out:%.1f\n"
+                  ">pwm_left:%.1f\n>pwm_right:%.1f\n",
+                  positionM, positionPidOutputMps,
+                  targetSpeed, speedMps, speedAngleOffset,
+                  ANGLE_TRIM_DEG + speedAngleOffset, pitchDeg, balanceOutputPct,
+                  leftPwmCommandPct, rightPwmCommandPct);
+#else
     Serial.printf("armed=%d arm_low=%d speed_hold=%d position_hold=%d v_target=%.3f v_actual=%.3f vL=%.3f vR=%.3f pitch=%.2f rate=%.2f pos_i=%.3f speed_i=%.2f speed_d=%.2f angle_ref=%.2f angle_i=%.1f balance=%.1f x=%.3f\n",
                   armed, digitalRead(ARM_BUTTON) == LOW, ENABLE_SPEED_HOLD, ENABLE_POSITION_HOLD,
                   targetSpeed, speedMps,
@@ -507,5 +528,6 @@ void loop() {
                   positionIntegral, speedIntegral, speedDerivativeFiltered,
                   ANGLE_TRIM_DEG + speedAngleOffset, angleIntegral,
                   balanceOutputPct, positionM);
+#endif
   }
 }

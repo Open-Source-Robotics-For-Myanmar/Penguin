@@ -1,5 +1,9 @@
 #pragma once
 
+// Set to 1 to stream labeled traces for VS Code Teleplot.
+// Set to 0 for the normal text telemetry log.
+#define PID_PLOT_DEBUG 1
+
 // ESP32-S3-DevKitC-1, MPU-9250/6500, BTS7960, encoder motors.
 // This map avoids the S3 flash/PSRAM pins (26-32) and USB pins (19-20).
 constexpr int IMU_SDA = 8;
