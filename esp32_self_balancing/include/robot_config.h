@@ -2,7 +2,7 @@
 
 // Set to 1 to stream labeled traces for VS Code Teleplot.
 // Set to 0 for the normal text telemetry log.
-#define PID_PLOT_DEBUG 1
+#define PID_PLOT_DEBUG 0
 
 // ESP32-S3-DevKitC-1, MPU-9250/6500, BTS7960, encoder motors.
 // This map avoids the S3 flash/PSRAM pins (26-32) and USB pins (19-20).
@@ -56,13 +56,13 @@ constexpr float COUNTS_PER_WHEEL_REV = 1320.0f;
 
 // Balance control is disarmed at boot. Angle gains are article starting values;
 // outer-loop gains are initial estimates. Tune on this robot with wheels raised.
-constexpr float ANGLE_KP = 40.0f;       // output percentage per degree
-constexpr float ANGLE_KI = 30.0f;        // Keep I disabled during initial angle-loop tuning
-constexpr float ANGLE_KD = 0.4f;       // percentage / (degree/second)
+constexpr float ANGLE_KP = 35.0f;       // output percentage per degree
+constexpr float ANGLE_KI = 35.0f;        // Keep I disabled during initial angle-loop tuning
+constexpr float ANGLE_KD = 0.0f;       // percentage / (degree/second)
 constexpr float ANGLE_I_LIMIT_PCT = 30.0f;
-constexpr float ANGLE_TRIM_DEG = 0.0f; //imu offset trim to make the robot stand upright; positive tilts forward
-constexpr float SPEED_KP = 10.00f;        // degree per (m/s); restored after speed-loop oscillation
-constexpr float SPEED_KI = 1.00f;        // degree / (m/s second)
+constexpr float ANGLE_TRIM_DEG = 0.4f; //imu offset trim to make the robot stand upright; positive tilts forward
+constexpr float SPEED_KP = 2.00f;        // degree per (m/s); restored after speed-loop oscillation
+constexpr float SPEED_KI = 0.50f;        // degree / (m/s second)
 constexpr float SPEED_KD = 0.00f;       // degree / (m/s^2)
 constexpr float SPEED_I_LIMIT_DEG = 1.0f;
 constexpr float SPEED_ANGLE_LIMIT_DEG = 2.0f; //  lowering that limit would restrict how much the speed controller can tilt the robot to accelerate or brake

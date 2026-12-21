@@ -16,6 +16,96 @@ Controller သည် loop ၃ ဆင့်ကို အပြင်ဘက်မ�
 
 Position PID သည် arm လုပ်ချိန်တွင် သတ်မှတ်သောနေရာသို့ ပြန်ရောက်စေရန် speed target ထုတ်ပေးသည်။ Speed PID သည် speed error ကို angle reference ပြောင်းလဲမှုအဖြစ် ပြောင်းပေးသည်။ Angle PID သည် pitch ကို angle reference နားတွင်ထိန်းရန် BTS7960 motor များကို မောင်းနှင်သည်။
 
+## $\color{red}{\text{Control loop equation များ}}$
+
+ဤ equation များသည် `main.cpp` ထဲက discrete-time implementation ကို အကျဉ်းချုပ်ပြထားသည်။ `sat(x, L)` ဆိုသည်မှာ `x` ကို `-L` မှ `+L` အတွင်း ကန့်သတ်ခြင်းဖြစ်သည်။ Loop တစ်ခုချင်းစီ၏ integral term ကို limit လုပ်ထားပြီး output saturation ဖြစ်ချိန် anti-windup ဖြင့် ထိန်းထားသည်။
+
+### $\color{cyan}{\text{Position loop}}$
+
+Position hold ဖွင့်ပြီး remote speed command မရှိမှသာ လည်ပတ်သည်။ လက်ရှိ arm လုပ်သည့်နေရာမှ position error ကိုတွက်ပြီး speed target ထုတ်ပေးသည်။
+
+$$
+e_x[k] = -x[k]
+$$
+
+$$
+u_{x,PD}[k] = K_{P,x}e_x[k] - K_{D,x}v[k]
+$$
+
+$$
+I_x[k+1] = \operatorname{sat}\left(I_x[k] + K_{I,x}e_x[k]\Delta t_x,\ I_{x,\max}\right)
+$$
+
+$$
+v_{\text{target}}[k] =
+\operatorname{sat}\left(u_{x,PD}[k] + I_x[k+1],\ v_{\max}\right)
+$$
+
+ဤ loop သည် 20 Hz ဖြင့် update လုပ်သည်။ `v_max = MAX_SPEED_MPS`; target speed ကိုသာ ကန့်သတ်ပြီး actual wheel speed ကို hard limit မလုပ်ပါ။ `ENABLE_POSITION_HOLD=false` ဖြစ်လျှင်၊ remote command မရှိချိန် `v_target=0` ဖြစ်သည်။
+
+### $\color{cyan}{\text{Wheel speed loop}}$
+
+Speed hold ဖွင့်ထားမှသာ 100 Hz ဖြင့် လည်ပတ်သည်။ Speed error မှ angle target correction ထုတ်ပေးသည်။
+
+$$
+e_v[k] = v_{\text{target}}[k] - v[k]
+$$
+
+$$
+\dot v[k] = \frac{v[k]-v[k-1]}{\Delta t_v},
+\qquad
+\alpha = \frac{\Delta t_v}{\tau_D+\Delta t_v}
+$$
+
+$$
+\dot v_f[k] = \dot v_f[k-1] + \alpha\left(\dot v[k]-\dot v_f[k-1]\right)
+$$
+
+$$
+u_{v,PD}[k] = K_{P,v}e_v[k] - K_{D,v}\dot v_f[k]
+$$
+
+$$
+I_v[k+1] = \operatorname{sat}\left(I_v[k] + K_{I,v}e_v[k]\Delta t_v,\ I_{v,\max}\right)
+$$
+
+$$
+\theta_v[k] =
+\operatorname{sat}\left(u_{v,PD}[k] + I_v[k+1],\ \theta_{v,\max}\right)
+$$
+
+ဤနေရာတွင် `τ_D = SPEED_D_FILTER_TAU_S`၊ `θ_v,max = SPEED_ANGLE_LIMIT_DEG` ဖြစ်သည်။ `ENABLE_SPEED_HOLD=false` ဖြစ်လျှင် `θ_v=0` ဖြစ်ပြီး speed integral/filter state များကိုလည်း reset လုပ်သည်။ ထို့ကြောင့် speed loop ပိတ်ထားလျှင် speed gains များက သက်ရောက်မှုမရှိပါ။
+
+### $\color{cyan}{\text{Tilt angle loop နှင့် motor output}}$
+
+Speed correction ကို trim နှင့်ပေါင်းပြီး angle target ဖန်တီးသည်။ Angle loop သည် 500 Hz ဖြင့် motor output ထုတ်ပေးသည်။
+
+$$
+\theta_{\text{target}}[k] = ANGLE\_TRIM\_DEG + \theta_v[k]
+$$
+
+$$
+e_\theta[k] = \theta[k]-\theta_{\text{target}}[k]
+$$
+
+$$
+u_{\theta,PD}[k] =
+K_{P,\theta}e_\theta[k] + K_{D,\theta}\dot\theta[k]
+$$
+
+$$
+I_\theta[k+1] =
+\operatorname{sat}\left(I_\theta[k] + K_{I,\theta}e_\theta[k]\Delta t,\ I_{\theta,\max}\right)
+$$
+
+$$
+u_\theta[k] =
+BALANCE\_OUTPUT\_SIGN \cdot
+\operatorname{sat}\left(u_{\theta,PD}[k]+I_\theta[k+1],\ 100\%\right)
+$$
+
+`u_θ` သည် balance motor command ဖြစ်သည်။ Turning command ရှိလျှင် firmware က ဘယ်/ညာ motor output တွင် turn value ကို ဆန့်ကျင်ဘက်ပေါင်း/နုတ်ပြီး၊ motor sign များကို သုံးသည်။ `u_θ` သည် ±100% တွင်ကပ်နေပါက controller output saturation ဖြစ်နေခြင်းဖြစ်ပြီး gain တိုးရုံဖြင့် ထိုကန့်သတ်ချက်ကို ကျော်မရပါ။
+
 ## $\color{red}{\text{Robot AP သို့ laptop ချိတ်၍ မောင်းနှင်ခြင်း}}$
 
 Firmware သည် AP mode ဖြင့် `ROBOT_AP_SSID="Penguin"` network ကို robot ပေါ်မှာ တိုက်ရိုက်ဖန်တီးသည်။ `robot_config.h` ထဲရှိ `ROBOT_AP_PASSWORD` ကို ကိုယ့်စကားဝှက်ဖြင့် ပြင်ပါ။ Password သည် အနည်းဆုံး 8 characters ရှိရမည်။ Laptop ၏ Wi-Fi စာရင်းမှ `Penguin` ကိုရွေး၍ ထိုစကားဝှက်ဖြင့် ချိတ်ပါ။ Router မလိုပါ။
@@ -32,10 +122,10 @@ P သည် လက်ရှိ error အပေါ် တုံ့ပြန်မ
 
 | Parameter | လက်ရှိတန်ဖိုး | အဓိပ္ပာယ်နှင့် အကျိုးသက်ရောက်မှု |
 |---|---:|---|
-| `ANGLE_KP` | `40.0` | Tilt error တစ်ဒီဂရီလျှင် motor output ဘယ်လောက်ပြောင်းမည် (%/degree)။ တိုးလျှင် ပိုပြင်းစွာပြန်တုံ့ပြန်သော်လည်း မြင့်လွန်းပါက မြန်မြန်တုန်ခါနိုင်သည်။ |
-| `ANGLE_KI` | `30.0` | အချိန်ကြာကျန်နေသော tilt error အတွက် integral တုံ့ပြန်မှု။ အလွန်များလျှင် စုဆောင်းထားသော correction ကြောင့် လှုပ်ရှားမှုနှင့် overshoot ဖြစ်နိုင်သည်။ |
-| `ANGLE_KD` | `0.4` | Gyro မှရသော pitch rate ကို အသုံးပြုသည့် damping (% per degree/second)။ များလွန်းပါက sensor noise ကို တုံ့ပြန်နိုင်သည်။ |
-| `ANGLE_TRIM_DEG` | `0.4°` | Angle target ထဲ အမြဲပေါင်းသည့် bias ဖြစ်ပြီး speed setting မဟုတ်ပါ။ Robot ၏ weight balance သို့မဟုတ် IMU zero offset အတွက်သာ ချိန်ညှိသည်။ |
+| `ANGLE_KP` | `35.0` | Tilt error တစ်ဒီဂရီလျှင် motor output ဘယ်လောက်ပြောင်းမည် (%/degree)။ တိုးလျှင် ပိုပြင်းစွာပြန်တုံ့ပြန်သော်လည်း မြင့်လွန်းပါက မြန်မြန်တုန်ခါနိုင်သည်။ |
+| `ANGLE_KI` | `35.0` | အချိန်ကြာကျန်နေသော tilt error အတွက် integral တုံ့ပြန်မှု။ အလွန်များလျှင် စုဆောင်းထားသော correction ကြောင့် လှုပ်ရှားမှုနှင့် overshoot ဖြစ်နိုင်သည်။ |
+| `ANGLE_KD` | `0.3` | Gyro မှရသော pitch rate ကို အသုံးပြုသည့် damping (% per degree/second)။ များလွန်းပါက sensor noise ကို တုံ့ပြန်နိုင်သည်။ |
+| `ANGLE_TRIM_DEG` | `0.0°` | Angle target ထဲ အမြဲပေါင်းသည့် bias ဖြစ်ပြီး speed setting မဟုတ်ပါ။ Robot ၏ weight balance သို့မဟုတ် IMU zero offset အတွက်သာ ချိန်ညှိသည်။ |
 | `ANGLE_I_LIMIT_PCT` | `30.0%` | Angle integral က motor output ထဲ ထည့်နိုင်သည့် အများဆုံးပမာဏ။ |
 | `MAX_TILT_DEG` | `25.0°` | `abs(pitch)` ဒီထက်ကျော်လျှင် firmware က disarm လုပ်ပြီး motor မောင်းခြင်းရပ်သည်။ ပုံမှန်ထိန်းချုပ်ရမည့် target angle မဟုတ်ပါ။ |
 
@@ -46,8 +136,8 @@ Speed loop သည် `v_target - v_actual` ကိုတွက်ပြီး ang
 | Parameter | လက်ရှိတန်ဖိုး | အဓိပ္ပာယ်နှင့် အကျိုးသက်ရောက်မှု |
 |---|---:|---|
 | `ENABLE_SPEED_HOLD` | `false` | `true` ဖြစ်လျှင် wheel speed ကို target သို့ထိန်းရန် loop ဖွင့်သည်။ `false` ဖြစ်လျှင် speed gains မသုံးဘဲ speed correction သုညဖြစ်သည်။ |
-| `SPEED_KP` | `10.0` | Speed error တစ် m/s လျှင် angle correction ဘယ်လောက်တောင်းမည် (degree per m/s)။ တိုးလျှင် speed error ကို ပိုပြင်းစွာတုံ့ပြန်ပြီး oscillation ဖြစ်နိုင်သည်။ |
-| `SPEED_KI` | `1.0` | အချိန်ကြာ speed error အတွက် integral correction (degree per (m/s·s))။ မြင့်လွန်းလျှင် correction စုပုံပြီး အပြန်အလှန်လှုပ်ရှားနိုင်သည်။ |
+| `SPEED_KP` | `2.0` | Speed error တစ် m/s လျှင် angle correction ဘယ်လောက်တောင်းမည် (degree per m/s)။ တိုးလျှင် speed error ကို ပိုပြင်းစွာတုံ့ပြန်ပြီး oscillation ဖြစ်နိုင်သည်။ |
+| `SPEED_KI` | `0.5` | အချိန်ကြာ speed error အတွက် integral correction (degree per (m/s·s))။ မြင့်လွန်းလျှင် correction စုပုံပြီး အပြန်အလှန်လှုပ်ရှားနိုင်သည်။ |
 | `SPEED_KD` | `0.0` | Speed ပြောင်းလဲနှုန်းကို ဆန့်ကျင်သည့် damping (degree per m/s²)။ လက်ရှိ သုညဖြစ်သောကြောင့် speed derivative damping မပါပါ။ |
 | `SPEED_ANGLE_LIMIT_DEG` | `2.0°` | Speed loop က angle target ကို ပြောင်းနိုင်သည့် အများဆုံးပမာဏ။ လျှော့လျှင် အရှိန်တင်/နှေးစေသည့် authority လျော့မည်။ အမှန်တကယ် speed cap မဟုတ်ပါ။ |
 | `SPEED_I_LIMIT_DEG` | `1.0°` | Speed integral contribution ၏ အများဆုံးပမာဏ။ |
@@ -69,7 +159,7 @@ Speed loop သည် `v_target - v_actual` ကိုတွက်ပြီး ang
 
 အရေးကြီးသည်မှာ `MAX_SPEED_MPS` နှင့် `REMOTE_MAX_SPEED_MPS` တို့သည် target များကိုသာ ကန့်သတ်သည်။ Robot အမှန်တကယ်ရွေ့သော speed ကိုတိုက်ရိုက်မကန့်သတ်ပါ။ Actual speed ကိုနှေးစေဖို့ encoder feedback ဖတ်မှန်ပြီး speed loop ဖွင့်ထားကာ တည်ငြိမ်စွာ tune လုပ်ထားရန်လိုသည်။
 
-**လက်ရှိ config သတိပြုရန်:** `ENABLE_SPEED_HOLD=false` ဖြစ်သဖြင့် speed PID သည် ယခုမလည်ပတ်ပါ။ လက်ရှိ `SPEED_KP=10.0`, `SPEED_KI=1.0`, `SPEED_KD=0.0` တန်ဖိုးများကို စမ်းသပ်ပြီးတည်ငြိမ်ကြောင်း အတည်ပြုထားခြင်းမရှိပါ။ Speed hold ဖွင့်လိုက်ရုံဖြင့် အဆင်ပြေမည်ဟု မယူဆပါနှင့်။ Angle loop တည်ငြိမ်ကြောင်း၊ encoder sign မှန်ကြောင်း၊ telemetry target/speed သင့်လျော်ကြောင်း စစ်ပြီးမှ restraint ဖြင့် စမ်းပါ။ တစ်ကြိမ်တွင် parameter တစ်ခုသာပြောင်းပါ။
+**လက်ရှိ config သတိပြုရန်:** `ENABLE_SPEED_HOLD=false` ဖြစ်သဖြင့် speed PID သည် ယခုမလည်ပတ်ပါ။ လက်ရှိ `SPEED_KP=2.0`, `SPEED_KI=0.5`, `SPEED_KD=0.0` တန်ဖိုးများကို စမ်းသပ်ပြီးတည်ငြိမ်ကြောင်း အတည်ပြုထားခြင်းမရှိပါ။ Speed hold ဖွင့်လိုက်ရုံဖြင့် အဆင်ပြေမည်ဟု မယူဆပါနှင့်။ Angle loop တည်ငြိမ်ကြောင်း၊ encoder sign မှန်ကြောင်း၊ telemetry target/speed သင့်လျော်ကြောင်း စစ်ပြီးမှ restraint ဖြင့် စမ်းပါ။ တစ်ကြိမ်တွင် parameter တစ်ခုသာပြောင်းပါ။
 
 ### $\color{cyan}{\text{IMU နှင့် encoder setup parameter များ}}$
 
@@ -88,7 +178,7 @@ Speed loop သည် `v_target - v_actual` ကိုတွက်ပြီး ang
 1. စမ်းသပ်ရာတွင် ဘီးများကို မြှောက်ထားပါ သို့မဟုတ် frame ကို လုံခြုံစွာ restraint လုပ်ပါ။ Battery ဖြတ်ခလုတ်ကို လက်လှမ်းမီရာတွင်ထားပါ။ Battery ကို အပေါ်ဆုံးတွင်မတပ်ဘဲ ဘီးဝင်ရိုးနား၊ အလယ်နှင့်နိမ့်သောနေရာတွင် ခိုင်မြဲစွာတပ်ပါ။
 2. IMU orientation ကိုအရင်စစ်ပါ။ လက်ရှိ mapping သည် IMU ကို အလျားလိုက်ထားပြီး `+Z` အပေါ်၊ `+X` စက်ရှေ့ဟု ယူဆသည်။ `+Y` စက်ရှေ့ဖြစ်လျှင် `IMU_FORWARD_IS_X=false` ထားပါ။ ရှေ့သို့စောင်းသည့်အခါ Serial Monitor ရှိ `pitch` သည် ချောမွေ့စွာ ပြောင်းရမည်။
 3. Motor direction ကို သေချာစစ်ပါ။ ရှေ့သို့စောင်းလျှင် ဘီးနှစ်ဘီးလုံးသည် ရှေ့ဘက်သို့ လှည့်ပြီး စက်အောက်သို့ဝင်လာရမည်။ အပြန်ဘက်သို့လှည့်ပါက `BALANCE_OUTPUT_SIGN` နှင့် `LEFT/RIGHT_MOTOR_SIGN` ကို စစ်ဆေးပါ။ တစ်ဖက်စီကို သီးခြားပြင်ပြီး ပြန်စမ်းပါ။
-4. Angle loop ကို အရင် tune လုပ်ပါ။ စတင်ချိန်တွင် `ANGLE_KI=0` ထားပြီး `ENABLE_SPEED_HOLD=false`, `ENABLE_POSITION_HOLD=false` ထားပါ။ Tilt တုံ့ပြန်မှု နှေးနေပြီး တည်ငြိမ်နေမှ `ANGLE_KP` ကို အနည်းငယ်စီတိုးပါ။ လျင်မြန်စွာ တုန်ခါပါက `ANGLE_KP` လျှော့ပါ။ ပြန်ခုန်တုန်ခါပါက `ANGLE_KD` ကို သေးငယ်စွာပြင်ပါ။ Balance ရပြီးမှ `ANGLE_KI` ကို သုညမှစ၍ သတိဖြင့် tune လုပ်ပါ။ လက်ရှိ source ၏ `ANGLE_KI=30.0` ကို tuning အကြံပြုတန်ဖိုးဟု မယူဆပါနှင့်။
+4. Angle loop ကို အရင် tune လုပ်ပါ။ စတင်ချိန်တွင် `ANGLE_KI=0` ထားပြီး `ENABLE_SPEED_HOLD=false`, `ENABLE_POSITION_HOLD=false` ထားပါ။ Tilt တုံ့ပြန်မှု နှေးနေပြီး တည်ငြိမ်နေမှ `ANGLE_KP` ကို အနည်းငယ်စီတိုးပါ။ လျင်မြန်စွာ တုန်ခါပါက `ANGLE_KP` လျှော့ပါ။ ပြန်ခုန်တုန်ခါပါက `ANGLE_KD` ကို သေးငယ်စွာပြင်ပါ။ Balance ရပြီးမှ `ANGLE_KI` ကို သုညမှစ၍ သတိဖြင့် tune လုပ်ပါ။ လက်ရှိ source ၏ `ANGLE_KI=35.0` ကို tuning အကြံပြုတန်ဖိုးဟု မယူဆပါနှင့်။
 5. Angle loop တည်ငြိမ်ပြီးမှ encoder polarity စစ်ပါ။ စက်ကို disarm လုပ်ထားစဉ် motor power ကိုဖြုတ်ပြီး ဘီးနှစ်ဘီးကို တစ်ဘီးစီ ရှေ့သို့လက်ဖြင့်လှည့်ပါ။ Firmware log ရှိ `vL` နှင့် `vR` သည် ရှေ့လှည့်ရာတွင် တူညီသော sign ဖြစ်ရမည်။ တစ်ဖက်စီ ရှေ့လှည့်သည့်အခါ sign မတူပါက `LEFT_ENCODER_SIGN` / `RIGHT_ENCODER_SIGN` ကို ပြင်ပြီးမှ ဆက်လုပ်ပါ။
 6. Angle loop တည်ငြိမ်ပြီး encoder sign မှန်ကြောင်း အတည်ပြုပြီးမှ speed loop ကို conservative gain များဖြင့် restraint အောက်တွင် စမ်းပါ။ Speed loop တည်ငြိမ်မှသာ `ENABLE_POSITION_HOLD=true` ဖွင့်ပါ။ Robot ကို လွတ်လပ်စွာတွန်းခြင်း သို့မဟုတ် ခိုင်မာစွာ push လုပ်ခြင်းဖြင့် စတင်စမ်းသပ်ခြင်းမပြုပါနှင့်။ တစ်ကြိမ်တွင် gain တစ်ခုသာ ပြောင်းပါ။
 7. `balance` က ±100% တွင် ဆက်တိုက်ကပ်နေပါက gain ထပ်မတိုးပါနှင့်။ Controller သည် output အကန့်အသတ်ကို ရောက်နေပြီဖြစ်သည်။ Motor direction၊ IMU axis/sign၊ power supply voltage, wheel grip နှင့် စက်၏အလေးချိန်တည်နေရာကို အရင်စစ်ပါ။
