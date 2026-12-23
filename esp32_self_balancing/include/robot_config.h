@@ -30,9 +30,9 @@ constexpr int M1_RPWM = 4;
 constexpr int M1_LPWM = 5;
 constexpr int M1_REN = 6;
 constexpr int M1_LEN = 7;
-constexpr int M1_ENC_A = 10;
-constexpr int M1_ENC_B = 11;
-constexpr int M2_RPWM = 12;
+constexpr int M1_ENC_A = 15;
+constexpr int M1_ENC_B = 16;
+constexpr int M2_RPWM = 12; 
 constexpr int M2_LPWM = 13;
 constexpr int M2_REN = 14;
 constexpr int M2_LEN = 15;
@@ -50,17 +50,17 @@ constexpr int RIGHT_ENC_B = M1_ENC_B;
 constexpr int ARM_BUTTON = 0;     // DevKitC-1 BOOT button; press after boot to arm
 
 // Mechanical / encoder values from the article. Verify encoder count convention.
-constexpr float WHEEL_DIAMETER_M = 0.067f;
-constexpr float TRACK_WIDTH_M = 0.160f; // Measure axle-to-axle on your frame
+constexpr float WHEEL_DIAMETER_M = 0.082f; //wheel diameter measured
+constexpr float TRACK_WIDTH_M = 0.190f; // Measure axle-to-axle on your frame
 constexpr float COUNTS_PER_WHEEL_REV = 1320.0f;
 
 // Balance control is disarmed at boot. Angle gains are article starting values;
 // outer-loop gains are initial estimates. Tune on this robot with wheels raised.
-constexpr float ANGLE_KP = 35.0f;       // output percentage per degree
-constexpr float ANGLE_KI = 35.0f;        // Keep I disabled during initial angle-loop tuning
+constexpr float ANGLE_KP = 30.0f;       // output percentage per degree
+constexpr float ANGLE_KI = 30.0f;        // Keep I disabled during initial angle-loop tuning
 constexpr float ANGLE_KD = 0.0f;       // percentage / (degree/second)
-constexpr float ANGLE_I_LIMIT_PCT = 30.0f;
-constexpr float ANGLE_TRIM_DEG = 0.4f; //imu offset trim to make the robot stand upright; positive tilts forward
+constexpr float ANGLE_I_LIMIT_PCT = 30.0f; //30.0
+constexpr float ANGLE_TRIM_DEG = 0.0f; //imu offset trim to make the robot stand upright; positive tilts forward
 constexpr float SPEED_KP = 2.00f;        // degree per (m/s); restored after speed-loop oscillation
 constexpr float SPEED_KI = 0.50f;        // degree / (m/s second)
 constexpr float SPEED_KD = 0.00f;       // degree / (m/s^2)
