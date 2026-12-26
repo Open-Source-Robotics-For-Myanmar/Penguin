@@ -81,7 +81,7 @@ This provides standard ROS 2 topics directly, but the encoder odometry is open-l
 
 ## $\color{red}{\text{ESP32 ကိုယ်တိုင် ဟန်ချက်ထိန်းခြင်း PlatformIO}}$
 
-`esp32_self_balancing/` သည် ESP32-S3 N16R8 (WROOM-1, 16 MB QIO flash နှင့် 8 MB OPI PSRAM), MPU-9250/6500, BTS7960 driver နှင့် encoder motor များအတွက် သီးခြား PlatformIO firmware ဖြစ်သည်။ PlatformIO သည် S3 DevKitC-1 board profile ကိုသုံးပြီး N16R8 memory settings ကို override လုပ်ထားသည်။ USB CDC on boot ကိုဖွင့်ထားသောကြောင့် ESP32-S3 native USB port ကို Serial Monitor အတွက် သုံးနိုင်သည်။ 500 Hz balance controller ကို ESP32 ပေါ်တွင် တိုက်ရိုက် run သည်။ Balance အတွက် ROS မလိုပါ။ Robot AP သို့ laptop ချိတ်ပြီး browser မှ မောင်းနှင်ပုံကို [control.md](./esp32_self_balancing/control.md) တွင်ဖော်ပြထားသည်။ အထက်ပါ micro-ROS sketch သည် differential-drive controller သီးခြားဖြစ်ပြီး ဟန်ချက်ထိန်းမပေးပါ။
+`esp32_self_balancing/` သည် ESP32-S3 N16R8 (WROOM-1, 16 MB QIO flash နှင့် 8 MB OPI PSRAM), MPU-9250/6500, BTS7960 driver နှင့် encoder motor များအတွက် သီးခြား PlatformIO firmware ဖြစ်သည်။ PlatformIO သည် S3 DevKitC-1 board profile ကိုသုံးပြီး N16R8 memory settings ကို override လုပ်ထားသည်။ USB CDC on boot ကိုဖွင့်ထားသောကြောင့် ESP32-S3 native USB port ကို Serial Monitor အတွက် သုံးနိုင်သည်။ 500 Hz balance controller ကို ESP32 ပေါ်တွင် တိုက်ရိုက် run သည်။ Balance အတွက် ROS မလိုပါ။ စတင်ချိန် gyro calibration နှင့် IMU ပြင်ဆင်ပုံကို [gyro.md](./esp32_self_balancing/gyro.md) တွင်၊ browser မှ မောင်းနှင်ပုံကို [control.md](./esp32_self_balancing/control.md) တွင်ဖော်ပြထားသည်။ အထက်ပါ micro-ROS sketch သည် differential-drive controller သီးခြားဖြစ်ပြီး ဟန်ချက်ထိန်းမပေးပါ။
 
 Repo root မှ build၊ upload နှင့် serial log ကြည့်ရန်:
 
@@ -120,8 +120,8 @@ Rule မတပ်ဆင်ရသေးလျှင်လည်း ESP32 ၏ `/de
 | MPU SDA / SCL | 8 / 9 |
 | M1 left RPWM / LPWM / REN / LEN | 4 / 5 / 6 / 7 |
 | M1 left encoder A / B | 10 / 11 |
-| M2 right RPWM / LPWM / REN / LEN | 12 / 13 / 14 / 15 |
-| M2 right encoder A / B | 16 / 17 |
+| M2 right RPWM / LPWM / REN / LEN | 42 / 41 / 1 / 2 |
+| M2 right encoder A / B | 12 / 13 |
 | Arm button | BOOT (GPIO 0) |
 
 အောက်ပါ pin map အတိုင်း driver, encoder နှင့် MPU ကို ပြန်ဝါယာချိတ်ပါ။ ESP32-S3 မှာ GPIO19/20 ကို USB အတွက်၊ GPIO26–37 ကို flash/PSRAM အတွက် သုံးနိုင်သောကြောင့် ဒီ project pin map မှာ မသုံးထားပါ။ Encoder signal များသည် 3.3 V logic ဖြစ်ရမည်။ Battery မချိတ်မီ `robot_config.h` နှင့် wiring ကို တိုက်စစ်ပါ။ ပထမ power စမ်းသပ်ရာတွင် ဘီးများကို မြှောက်ထားပါ။ Battery pack ကို ESP32 သို့ တိုက်ရိုက်မချိတ်ပါနှင့်။ GPIO0 က BOOT strap ဖြစ်သောကြောင့် power ပေးချိန်တွင် BOOT ခလုတ်ကို မဖိပါနှင့်; firmware စတင်ပြီးနောက် စက်ကိုမတ်မတ်ထားကာ arm လုပ်ရန် ဖိပါ။
@@ -135,7 +135,7 @@ Serial Monitor မှာ `armed=0` သို့မဟုတ် `armed=1` ကိ�
 | `armed=0` | စတင်ချိန်တွင် ပုံမှန်အခြေအနေဖြစ်သည်။ Balance motor control ပိတ်ထားသည်။ |
 | `armed=1` | စက်ကို arm လုပ်ပြီး balance controller က IMU ကိုဖတ်ကာ motor output ကို ထိန်းချုပ်နေသည်။ |
 
-Arm လုပ်ရန် IMU ကိုတွေ့ပြီး gyro calibration ပြီးဆုံးသည်အထိ စောင့်ပါ။ Serial Monitor မှာ `Ready. Hold BOOT while upright for 200 ms to arm.` ပေါ်လာလျှင် စက်ကို မတ်မတ်ထားပါ။ Pitch သည် `ARM_WINDOW_DEG` သတ်မှတ်ချက်အရ ±5° အတွင်းရှိချိန် ESP32-S3 DevKitC-1 ရဲ့ BOOT ခလုတ် (GPIO0) ကို အနည်းဆုံး 200 ms ဖိထားပါ။ ခလုတ်ကိုလွှတ်ပြီးနောက်လည်း arm အနေအထား ဆက်ရှိနေမည်။ GPIO0 က boot-strap pin ဖြစ်သောကြောင့် reset သို့မဟုတ် power-on လုပ်ချိန်တွင် ခလုတ်ကို မဖိပါနှင့်။
+မောင်းမီ သီးခြား manual IMU calibration မလိုပါ။ Firmware စတင်တိုင်း IMU ကိုတွေ့ပြီးနောက် ၂ စက္ကန့် gyro calibration ကို အလိုအလျောက်လုပ်သည်။ ထိုအချိန်တွင် စက်ကို မတ်မတ်၊ လုံးဝငြိမ်ငြိမ်ထားပါ။ စက်ကိုရွှေ့ထားလျှင် gyro zero point မှားနိုင်ပြီး balance မတည်ငြိမ်နိုင်သည်။ Calibration ပြီး၍ Serial Monitor မှာ `Ready. Hold BOOT while upright for 200 ms to arm.` ပေါ်လာမှ arm လုပ်ပါ။ Pitch သည် `ARM_WINDOW_DEG` သတ်မှတ်ချက်အရ ±5° အတွင်းရှိချိန် ESP32-S3 DevKitC-1 ရဲ့ BOOT ခလုတ် (GPIO0) ကို အနည်းဆုံး 200 ms ဖိထားပါ။ ခလုတ်ကိုလွှတ်ပြီးနောက်လည်း arm အနေအထား ဆက်ရှိနေမည်။ GPIO0 က boot-strap pin ဖြစ်သောကြောင့် reset သို့မဟုတ် power-on လုပ်ချိန်တွင် ခလုတ်ကို မဖိပါနှင့်။
 
 Pitch က `MAX_TILT_DEG` ဖြစ်သော 25° ကိုကျော်သွားခြင်း၊ IMU ဖတ်မရခြင်း၊ သို့မဟုတ် control loop နောက်ကျခြင်းဖြစ်ပါက firmware က disarm လုပ်ပြီး motor output များကို ပိတ်သည်။ အဲဒီနောက် ပြန် arm လုပ်ရန် စက်ကို မတ်မတ်ထားပြီး BOOT ခလုတ်ကို ထပ်ဖိပါ။ IMU မတွေ့ပါက `armed` status မထွက်ဘဲ `[IMU ERROR]` စာသားများကို ထပ်ခါပြမည်။
 
