@@ -16,6 +16,10 @@ Controller သည် loop ၃ ဆင့်ကို အပြင်ဘက်မ�
 
 Position PID သည် arm လုပ်ချိန်တွင် သတ်မှတ်သောနေရာသို့ ပြန်ရောက်စေရန် speed target ထုတ်ပေးသည်။ Speed PID သည် speed error ကို angle reference ပြောင်းလဲမှုအဖြစ် ပြောင်းပေးသည်။ Angle PID သည် pitch ကို angle reference နားတွင်ထိန်းရန် BTS7960 motor များကို မောင်းနှင်သည်။
 
+## $\color{red}{\text{Network live dashboard}}$
+
+Robot ၏ Wi-Fi AP သို့ချိတ်ဆက်ပြီး browser တွင် `http://192.168.4.1/` ကိုဖွင့်ပါ။ Dashboard သည် position, speed, angle PID တို့၏ setpoint/PV/output နှင့် signed ဘယ်/ညာ motor PWM ကို 10 Hz ဖြင့်ပြပြီး နောက်ဆုံး 24 စက္ကန့်ခန့်ကို plot လုပ်သည်။ Drive ခလုတ်များကိုလည်း မူလအတိုင်းသုံးနိုင်သည်။ `GET /telemetry` သည် အလားတူ data ကို JSON ဖြင့်ထုတ်ပေးသည်။ Network ချိတ်ဆက်မှုရှိသော်လည်း speed/position PID ကို config ထဲတွင်ပိတ်ထားလျှင် ၎င်းတို့၏ output သည် သုညဖြစ်နေမည်။
+
 ## $\color{red}{\text{Control loop equation များ}}$
 
 ဤ equation များသည် `main.cpp` ထဲက discrete-time implementation ကို အကျဉ်းချုပ်ပြထားသည်။ `sat(x, L)` ဆိုသည်မှာ `x` ကို `-L` မှ `+L` အတွင်း ကန့်သတ်ခြင်းဖြစ်သည်။ Loop တစ်ခုချင်းစီ၏ integral term ကို limit လုပ်ထားပြီး output saturation ဖြစ်ချိန် anti-windup ဖြင့် ထိန်းထားသည်။

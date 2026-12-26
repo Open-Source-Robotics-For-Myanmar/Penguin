@@ -13,9 +13,9 @@ constexpr int IMU_SCL = 9;
 // WHO_AM_I register values: MPU-9250=0x71, MPU-6500=0x70, MPU-9255=0x73,
 // MPU-6050=0x68.
 constexpr uint8_t IMU_ADDRESS = 0x68;
-// Flat IMU mounting: +Z points up. Set false if the board's +Y axis points
-// toward the robot's front instead of its +X axis.
-constexpr bool IMU_FORWARD_IS_X = true;
+// Flat IMU mounting: +Z points up. +X points left and +Y points backward.
+constexpr bool IMU_FORWARD_IS_X = false;
+constexpr int IMU_FORWARD_AXIS_SIGN = -1;
 
 // AP mode lets the laptop connect directly to the robot's Wi-Fi network.
 constexpr char ROBOT_AP_SSID[] = "Penguin";
@@ -30,14 +30,15 @@ constexpr int M1_RPWM = 4;
 constexpr int M1_LPWM = 5;
 constexpr int M1_REN = 6;
 constexpr int M1_LEN = 7;
-constexpr int M1_ENC_A = 15;
-constexpr int M1_ENC_B = 16;
-constexpr int M2_RPWM = 12; 
-constexpr int M2_LPWM = 13;
-constexpr int M2_REN = 14;
-constexpr int M2_LEN = 15;
-constexpr int M2_ENC_A = 16;
-constexpr int M2_ENC_B = 17;
+constexpr int M1_ENC_A = 10;
+constexpr int M1_ENC_B = 11;
+constexpr int M2_RPWM = 42;
+constexpr int M2_LPWM = 41;
+constexpr int M2_REN = 1;
+constexpr int M2_LEN = 2;
+constexpr int M2_ENC_A = 12;
+constexpr int M2_ENC_B = 13;
+
 
 constexpr int LEFT_RPWM = M2_RPWM;
 constexpr int LEFT_LPWM = M2_LPWM;
@@ -56,11 +57,11 @@ constexpr float COUNTS_PER_WHEEL_REV = 1320.0f;
 
 // Balance control is disarmed at boot. Angle gains are article starting values;
 // outer-loop gains are initial estimates. Tune on this robot with wheels raised.
-constexpr float ANGLE_KP = 30.0f;       // output percentage per degree
-constexpr float ANGLE_KI = 30.0f;        // Keep I disabled during initial angle-loop tuning
+constexpr float ANGLE_KP = 8.0f;       // output percentage per degree
+constexpr float ANGLE_KI = 0.0f;        // Keep I disabled during initial angle-loop tuning
 constexpr float ANGLE_KD = 0.0f;       // percentage / (degree/second)
-constexpr float ANGLE_I_LIMIT_PCT = 30.0f; //30.0
-constexpr float ANGLE_TRIM_DEG = 0.0f; //imu offset trim to make the robot stand upright; positive tilts forward
+constexpr float ANGLE_I_LIMIT_PCT = 0.0f; //30.0
+constexpr float ANGLE_TRIM_DEG = -3.0f; //imu offset trim to make the robot stand upright; positive tilts forward
 constexpr float SPEED_KP = 2.00f;        // degree per (m/s); restored after speed-loop oscillation
 constexpr float SPEED_KI = 0.50f;        // degree / (m/s second)
 constexpr float SPEED_KD = 0.00f;       // degree / (m/s^2)
@@ -83,10 +84,10 @@ constexpr uint8_t PWM_BITS = 10;
 constexpr uint32_t PWM_HZ = 8000;
 constexpr uint16_t PWM_MAX = (1U << PWM_BITS) - 1;
 
-// Change signs after checking motor directions and encoder signs with wheels up.
-constexpr int LEFT_MOTOR_SIGN = -1;
-constexpr int RIGHT_MOTOR_SIGN = 1;
-constexpr int LEFT_ENCODER_SIGN = -1;
+// Motor 2 is wired reversed, so flip only the left-motor polarity.
+constexpr int LEFT_MOTOR_SIGN = 1;
+constexpr int RIGHT_MOTOR_SIGN = -1;
+constexpr int LEFT_ENCODER_SIGN = 1;
 constexpr int RIGHT_ENCODER_SIGN = -1;
 // Reverse the balance correction as a pair if a forward tilt drives both
 // wheels backward instead of under the robot.

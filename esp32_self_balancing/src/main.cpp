@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <math.h>
+#include <stdio.h>
 #include "robot_config.h"
 
 namespace {
@@ -25,22 +26,117 @@ WebServer webServer(80);
 
 const char CONTROL_PAGE[] PROGMEM = R"rawliteral(
 <!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>Penguin robot control</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Penguin telemetry</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#101820;color:#eef;margin:0;padding:20px;text-align:center}
-h1{margin:8px}p{color:#bdc8d4}.pad{display:grid;grid-template-columns:repeat(3, minmax(76px,110px));gap:12px;justify-content:center;margin:24px auto}
-button{height:76px;border:0;border-radius:14px;background:#176b87;color:white;font-size:19px;font-weight:700;touch-action:none}
-button:active{background:#25a1bd}.stop{background:#a83232}.hint{font-size:14px;line-height:1.5;max-width:520px;margin:12px auto}
-</style></head><body>
-<h1>Penguin</h1><p>Balance robot drive</p>
-<div class="pad">
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#101820;color:#eef;margin:0;padding:16px}
+main{max-width:1100px;margin:auto}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{margin:6px 0}p{color:#bdc8d4;margin:4px 0 14px}.status{display:flex;gap:8px;align-items:center}
+.badge{padding:5px 10px;border-radius:999px;background:#344454;font-size:13px}.online{background:#176b48}.armed{background:#176b48}.off{background:#65522a}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.card{background:#1a2935;border:1px solid #304453;border-radius:12px;padding:12px;min-width:0}
+.card h2{font-size:17px;margin:0 0 8px}.units{font-size:12px;color:#aab8c4;font-weight:400}
+table{width:100%;border-collapse:collapse;text-align:right}th,td{padding:5px;border-bottom:1px solid #304453}th:first-child,td:first-child{text-align:left}
+canvas{display:block;width:100%;height:190px}.legend{font-size:12px;color:#bdc8d4;margin-top:4px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 5px 0 10px}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(72px,105px));gap:9px;justify-content:center;margin:12px auto 4px}
+button{height:58px;border:0;border-radius:12px;background:#176b87;color:white;font-size:16px;font-weight:700;touch-action:none}
+button:active{background:#25a1bd}.stop{background:#a83232}.hint{font-size:13px;line-height:1.5;text-align:center}
+@media(max-width:480px){body{padding:10px}.grid{grid-template-columns:1fr}canvas{height:170px}}
+</style></head><body><main>
+<header><div><h1>Penguin telemetry</h1><p>Live PID data and wheel output</p></div>
+<div class="status"><span id="connection" class="badge">Connecting</span><span id="armed" class="badge">Disarmed</span></div></header>
+<section class="grid">
+<article class="card"><h2>Position PID <span id="position-state" class="badge">--</span></h2><table>
+<tr><th>Signal</th><th>Setpoint</th><th>PV</th><th>Output</th></tr>
+<tr><td>Position</td><td id="pos-sp">--</td><td id="pos-pv">--</td><td id="pos-out">--</td></tr></table>
+<div class="units">m · output m/s</div></article>
+<article class="card"><h2>Speed PID <span id="speed-state" class="badge">--</span></h2><table>
+<tr><th>Signal</th><th>Setpoint</th><th>PV</th><th>Output</th></tr>
+<tr><td>Wheel speed</td><td id="speed-sp">--</td><td id="speed-pv">--</td><td id="speed-out">--</td></tr></table>
+<div class="units">m/s · output degrees</div></article>
+<article class="card"><h2>Angle PID <span class="badge online">balance loop</span></h2><table>
+<tr><th>Signal</th><th>Setpoint</th><th>PV</th><th>Output</th></tr>
+<tr><td>Pitch</td><td id="angle-sp">--</td><td id="angle-pv">--</td><td id="angle-out">--</td></tr></table>
+<div class="units">degrees · output %</div></article>
+<article class="card"><h2>Position <span class="units">(m)</span></h2>
+<canvas id="position-plot"></canvas><div class="legend"><span class="dot" style="background:#ffc857"></span>Setpoint<span class="dot" style="background:#40c9a2"></span>PV</div></article>
+<article class="card"><h2>Wheel speed <span class="units">(m/s)</span></h2>
+<canvas id="speed-plot"></canvas><div class="legend"><span class="dot" style="background:#ffc857"></span>Setpoint<span class="dot" style="background:#40c9a2"></span>PV</div></article>
+<article class="card"><h2>Pitch angle <span class="units">(degrees)</span></h2>
+<canvas id="angle-plot"></canvas><div class="legend"><span class="dot" style="background:#ffc857"></span>Setpoint<span class="dot" style="background:#40c9a2"></span>PV</div></article>
+<article class="card"><h2>Motor PWM <span class="units">(signed %)</span></h2>
+<canvas id="pwm-plot"></canvas><div class="legend"><span class="dot" style="background:#54a0ff"></span>Left PWM<span class="dot" style="background:#ff6b6b"></span>Right PWM</div></article>
+</section>
+<article class="card" style="margin-top:12px"><h2>Drive controls</h2><div class="pad">
 <span></span><button id="forward">Forward</button><span></span>
 <button id="left">Turn left</button><button class="stop" id="stop">STOP</button><button id="right">Turn right</button>
 <span></span><button id="backward">Backward</button><span></span>
-</div>
-<p class="hint">Hold a button or use arrow keys / W A S D. Releasing sends stop. Commands time out automatically. The robot must first be armed with its physical BOOT button.</p>
-<script>
+</div><p class="hint">Hold a button or use arrow keys / W A S D. Releasing sends stop. The robot must first be armed with its physical BOOT button.</p></article>
+</main><script>
+const history=[],maxSamples=240;
+const plots=[
+  {id:'position-plot',keys:['pos_sp','pos_pv'],colors:['#ffc857','#40c9a2']},
+  {id:'speed-plot',keys:['speed_sp','speed_pv'],colors:['#ffc857','#40c9a2']},
+  {id:'angle-plot',keys:['angle_sp','angle_pv'],colors:['#ffc857','#40c9a2']},
+  {id:'pwm-plot',keys:['left_pwm','right_pwm'],colors:['#54a0ff','#ff6b6b']}
+];
+function setValue(id,value,digits){document.getElementById(id).textContent=Number(value).toFixed(digits);}
+function drawPlot(plot){
+  const canvas=document.getElementById(plot.id),rect=canvas.getBoundingClientRect();
+  if(!rect.width||!history.length)return;
+  const ratio=window.devicePixelRatio||1;
+  canvas.width=Math.round(rect.width*ratio);canvas.height=Math.round(rect.height*ratio);
+  const ctx=canvas.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0);
+  const w=rect.width,h=rect.height,left=48,right=8,top=10,bottom=24,pw=w-left-right,ph=h-top-bottom;
+  const values=plot.keys.flatMap(key=>history.map(row=>row[key])).filter(Number.isFinite);
+  let low=Math.min(...values),high=Math.max(...values);
+  const padding=Math.max((high-low)*0.12,Math.abs(high)*0.08,0.02);low-=padding;high+=padding;
+  ctx.clearRect(0,0,w,h);ctx.font='11px system-ui';ctx.textAlign='right';ctx.textBaseline='middle';
+  for(let i=0;i<=4;i++){
+    const y=top+ph*i/4,value=high-(high-low)*i/4;
+    ctx.strokeStyle='#344653';ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(w-right,y);ctx.stroke();
+    ctx.fillStyle='#aab8c4';ctx.fillText(value.toPrecision(3),left-5,y);
+  }
+  for(let i=0;i<=4;i++){
+    const x=left+pw*i/4;
+    ctx.strokeStyle='#283a47';ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+ph);ctx.stroke();
+    const seconds=Math.round((history.length-1)*(1-i/4)*0.1);
+    ctx.fillStyle='#aab8c4';ctx.textAlign='center';ctx.fillText(seconds?`-${seconds}s`:'now',x,h-9);
+  }
+  plot.keys.forEach((key,series)=>{
+    ctx.strokeStyle=plot.colors[series];ctx.lineWidth=2;ctx.beginPath();
+    history.forEach((row,index)=>{
+      const x=left+pw*index/Math.max(history.length-1,1);
+      const y=top+ph*(high-row[key])/(high-low);
+      if(index===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    });ctx.stroke();
+  });
+}
+function drawAll(){plots.forEach(drawPlot);}
+function updateDisplay(data){
+  setValue('pos-sp',data.position.sp,3);setValue('pos-pv',data.position.pv,3);setValue('pos-out',data.position.out,3);
+  setValue('speed-sp',data.speed.sp,3);setValue('speed-pv',data.speed.pv,3);setValue('speed-out',data.speed.out,2);
+  setValue('angle-sp',data.angle.sp,2);setValue('angle-pv',data.angle.pv,2);setValue('angle-out',data.angle.out,1);
+  const armed=document.getElementById('armed');armed.textContent=data.armed?'Armed':'Disarmed';armed.className='badge '+(data.armed?'armed':'off');
+  ['position','speed'].forEach(name=>{
+    const badge=document.getElementById(name+'-state'),enabled=data[name].enabled;
+    badge.textContent=enabled?'enabled':'disabled';badge.className='badge '+(enabled?'online':'off');
+  });
+  history.push({ms:data.ms,pos_sp:data.position.sp,pos_pv:data.position.pv,
+    speed_sp:data.speed.sp,speed_pv:data.speed.pv,angle_sp:data.angle.sp,angle_pv:data.angle.pv,
+    left_pwm:data.left_pwm,right_pwm:data.right_pwm});
+  if(history.length>maxSamples)history.shift();
+  drawAll();
+}
+async function poll(){
+  const connection=document.getElementById('connection');
+  try{
+    const response=await fetch('/telemetry',{cache:'no-store'});
+    if(!response.ok)throw new Error(`HTTP ${response.status}`);
+    updateDisplay(await response.json());connection.textContent='Live';connection.className='badge online';
+  }catch(error){connection.textContent='Disconnected';connection.className='badge off';}
+}
+window.addEventListener('resize',drawAll);poll();setInterval(poll,100);
 let v=0,t=0,timer=null;
 function send(){fetch(`/drive?v=${v.toFixed(3)}&t=${t.toFixed(1)}`,{cache:'no-store'}).catch(()=>{});}
 function setDrive(nv,nt){v=nv;t=nt;send();if(timer)clearInterval(timer);timer=setInterval(send,120);}
@@ -53,6 +149,27 @@ window.addEventListener('keydown',e=>{const c=keys[e.key];if(c){e.preventDefault
 window.addEventListener('keyup',e=>{if(keys[e.key])stop();});window.addEventListener('blur',stop);
 </script></body></html>
 )rawliteral";
+
+struct TelemetrySnapshot {
+  uint32_t timestampMs;
+  bool armed;
+  bool positionEnabled;
+  bool speedEnabled;
+  float positionSp;
+  float positionPv;
+  float positionOut;
+  float speedSp;
+  float speedPv;
+  float speedOut;
+  float angleSp;
+  float anglePv;
+  float angleOut;
+  float leftPwm;
+  float rightPwm;
+};
+
+TelemetrySnapshot telemetrySnapshot{};
+portMUX_TYPE telemetryMux = portMUX_INITIALIZER_UNLOCKED;
 
 volatile int32_t leftTicks = 0;
 volatile int32_t rightTicks = 0;
@@ -197,12 +314,64 @@ void handleDriveRequest() {
   webServer.send(200, "application/json", "{\"ok\":true}");
 }
 
+void publishTelemetrySnapshot() {
+  TelemetrySnapshot next{};
+  next.timestampMs = millis();
+  next.armed = armed;
+  next.positionEnabled = ENABLE_POSITION_HOLD;
+  next.speedEnabled = ENABLE_SPEED_HOLD;
+  next.positionSp = 0.0f;
+  next.positionPv = positionM;
+  next.positionOut = positionPidOutputMps;
+  next.speedSp = targetSpeed;
+  next.speedPv = speedMps;
+  next.speedOut = speedAngleOffset;
+  next.angleSp = ANGLE_TRIM_DEG + speedAngleOffset;
+  next.anglePv = pitchDeg;
+  next.angleOut = balanceOutputPct;
+  next.leftPwm = leftPwmCommandPct;
+  next.rightPwm = rightPwmCommandPct;
+  portENTER_CRITICAL(&telemetryMux);
+  telemetrySnapshot = next;
+  portEXIT_CRITICAL(&telemetryMux);
+}
+
+void handleTelemetryRequest() {
+  TelemetrySnapshot snapshot;
+  portENTER_CRITICAL(&telemetryMux);
+  snapshot = telemetrySnapshot;
+  portEXIT_CRITICAL(&telemetryMux);
+
+  char payload[512];
+  const int length = snprintf(
+      payload, sizeof(payload),
+      "{\"ms\":%lu,\"armed\":%u,"
+      "\"position\":{\"sp\":%.4f,\"pv\":%.4f,\"out\":%.4f,\"enabled\":%u},"
+      "\"speed\":{\"sp\":%.4f,\"pv\":%.4f,\"out\":%.4f,\"enabled\":%u},"
+      "\"angle\":{\"sp\":%.3f,\"pv\":%.3f,\"out\":%.2f},"
+      "\"left_pwm\":%.2f,\"right_pwm\":%.2f}",
+      static_cast<unsigned long>(snapshot.timestampMs), snapshot.armed ? 1U : 0U,
+      snapshot.positionSp, snapshot.positionPv, snapshot.positionOut,
+      snapshot.positionEnabled ? 1U : 0U,
+      snapshot.speedSp, snapshot.speedPv, snapshot.speedOut,
+      snapshot.speedEnabled ? 1U : 0U,
+      snapshot.angleSp, snapshot.anglePv, snapshot.angleOut,
+      snapshot.leftPwm, snapshot.rightPwm);
+  if (length < 0 || static_cast<size_t>(length) >= sizeof(payload)) {
+    webServer.send(500, "application/json", "{\"error\":\"telemetry serialization failed\"}");
+    return;
+  }
+  webServer.sendHeader("Cache-Control", "no-store");
+  webServer.send(200, "application/json", payload);
+}
+
 void wifiServerTask(void *parameter) {
   (void)parameter;
   webServer.on("/", HTTP_GET, []() {
     webServer.send_P(200, "text/html", CONTROL_PAGE);
   });
   webServer.on("/drive", HTTP_GET, handleDriveRequest);
+  webServer.on("/telemetry", HTTP_GET, handleTelemetryRequest);
   webServer.on("/stop", HTTP_GET, []() {
     setRemoteCommand(0.0f, 0.0f);
     webServer.send(200, "application/json", "{\"ok\":true}");
@@ -293,7 +462,7 @@ void calibrateGyro() {
   for (int i = 0; i < 1000; ++i) {
     int16_t ax, ay, az, gx, gy, gz;
     if (!readImu(ax, ay, az, gx, gy, gz)) { Serial.println("IMU read failed"); while (true) { motorStop(); delay(100); } }
-    sum += IMU_FORWARD_IS_X ? gy : gx;
+    sum += (IMU_FORWARD_IS_X ? gy : gx) * IMU_FORWARD_AXIS_SIGN;
     delay(2);
   }
   gyroBiasPitch = (float)sum / 1000.0f / GYRO_LSB_PER_DPS;
@@ -301,8 +470,8 @@ void calibrateGyro() {
   if (!readImu(ax, ay, az, gx, gy, gz)) { Serial.println("IMU read failed"); while (true) { motorStop(); delay(100); } }
   // Flat mounting: +Z up. Pitch angle and gyro rate use matching axes.
   pitchDeg = IMU_FORWARD_IS_X
-      ? atan2f(-(float)ax, (float)az) * DEG_PER_RAD
-      : atan2f((float)ay, (float)az) * DEG_PER_RAD;
+      ? atan2f(-(float)ax * IMU_FORWARD_AXIS_SIGN, (float)az) * DEG_PER_RAD
+      : atan2f((float)ay * IMU_FORWARD_AXIS_SIGN, (float)az) * DEG_PER_RAD;
   lastImuGoodUs = micros();
 }
 
@@ -315,9 +484,9 @@ void updateBalance(float dt) {
   const uint32_t nowUs = micros();
   lastImuGoodUs = nowUs;
   const float accelAngle = IMU_FORWARD_IS_X
-      ? atan2f(-(float)ax, (float)az) * DEG_PER_RAD
-      : atan2f((float)ay, (float)az) * DEG_PER_RAD;
-  const int16_t gyroPitchRaw = IMU_FORWARD_IS_X ? gy : gx;
+      ? atan2f(-(float)ax * IMU_FORWARD_AXIS_SIGN, (float)az) * DEG_PER_RAD
+      : atan2f((float)ay * IMU_FORWARD_AXIS_SIGN, (float)az) * DEG_PER_RAD;
+  const int16_t gyroPitchRaw = (IMU_FORWARD_IS_X ? gy : gx) * IMU_FORWARD_AXIS_SIGN;
   pitchRateDps = (float)gyroPitchRaw / GYRO_LSB_PER_DPS - gyroBiasPitch;
   const float k = dt / (FILTER_TAU_S + dt);
   pitchDeg += pitchRateDps * dt;
@@ -510,6 +679,7 @@ void loop() {
   static uint32_t lastLogMs = 0;
   if (millis() - lastLogMs >= 100) {
     lastLogMs = millis();
+    publishTelemetrySnapshot();
 #if PID_PLOT_DEBUG
     // Teleplot serial input requires one >name:value telemetry per line.
     Serial.printf(">pos_sp:0.000\n>pos_pv:%.3f\n>pos_out:%.3f\n"
