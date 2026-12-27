@@ -57,11 +57,11 @@ constexpr float COUNTS_PER_WHEEL_REV = 1320.0f;
 
 // Balance control is disarmed at boot. Angle gains are article starting values;
 // outer-loop gains are initial estimates. Tune on this robot with wheels raised.
-constexpr float ANGLE_KP = 8.0f;       // output percentage per degree
-constexpr float ANGLE_KI = 0.0f;        // Keep I disabled during initial angle-loop tuning
-constexpr float ANGLE_KD = 0.0f;       // percentage / (degree/second)
-constexpr float ANGLE_I_LIMIT_PCT = 0.0f; //30.0
-constexpr float ANGLE_TRIM_DEG = -2.5f; //imu offset trim to make the robot stand upright; positive tilts forward
+constexpr float ANGLE_KP = 11.0f;       // output percentage per degree
+constexpr float ANGLE_KI = 11.0f;        // Keep I disabled during initial angle-loop tuning
+constexpr float ANGLE_KD = 0.3f;       // percentage / (degree/second)
+constexpr float ANGLE_I_LIMIT_PCT = 30.0f; //30.0
+constexpr float ANGLE_TRIM_DEG = 0.2f; //imu offset trim to make the robot stand upright; positive tilts forward
 constexpr float SPEED_KP = 2.00f;        // degree per (m/s); restored after speed-loop oscillation
 constexpr float SPEED_KI = 0.50f;        // degree / (m/s second)
 constexpr float SPEED_KD = 0.00f;       // degree / (m/s^2)

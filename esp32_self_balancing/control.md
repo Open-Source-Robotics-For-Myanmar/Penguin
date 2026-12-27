@@ -1,3 +1,11 @@
+
+Blah Blah
+```
+output = BALANCE_OUTPUT_SIGN × clamp(Kp × (pitch − angle_ref) + Kd × pitch_rate + Ki × integral, −100%, +100%)
+```
+
+
+
 # $\color{#00c853}{\text{Self balancing controller လမ်းညွှန်}}$
 
 ဒီစာတမ်းသည် `esp32_self_balancing/src/main.cpp` ရှိ control loop များနှင့် [robot_config.h](./include/robot_config.h) ထဲရှိ parameter များကို ရှင်းပြသည်။ ဖော်ပြထားသောတန်ဖိုးများသည် source config ထဲက လက်ရှိတန်ဖိုးများဖြစ်ပြီး စက်ပေါ် flash လုပ်ထားသော firmware နှင့် မတူနိုင်ပါ။
@@ -18,7 +26,7 @@ Position PID သည် arm လုပ်ချိန်တွင် သတ်မ�
 
 ## $\color{red}{\text{Network live dashboard}}$
 
-Robot ၏ Wi-Fi AP သို့ချိတ်ဆက်ပြီး browser တွင် `http://192.168.4.1/` ကိုဖွင့်ပါ။ Dashboard သည် position, speed, angle PID တို့၏ setpoint/PV/output နှင့် signed ဘယ်/ညာ motor PWM ကို 10 Hz ဖြင့်ပြပြီး နောက်ဆုံး 24 စက္ကန့်ခန့်ကို plot လုပ်သည်။ Drive ခလုတ်များကိုလည်း မူလအတိုင်းသုံးနိုင်သည်။ `GET /telemetry` သည် အလားတူ data ကို JSON ဖြင့်ထုတ်ပေးသည်။ Network ချိတ်ဆက်မှုရှိသော်လည်း speed/position PID ကို config ထဲတွင်ပိတ်ထားလျှင် ၎င်းတို့၏ output သည် သုညဖြစ်နေမည်။
+Robot ၏ Wi-Fi AP သို့ချိတ်ဆက်ပြီး browser တွင် `http://192.168.4.1/` ကိုဖွင့်ပါ။ Dashboard သည် position, speed, angle PID တို့၏ setpoint/PV/output နှင့် signed ဘယ်/ညာ motor PWM ကို 10 Hz ဖြင့်ပြပြီး နောက်ဆုံး 24 စက္ကန့်ခန့်ကို plot လုပ်သည်။ **Download CSV** ခလုတ်ဖြင့် ထိုနောက်ဆုံး 240 sample အထိကို `timestamp_ms` (စက်စတင်ချိန်မှ ms), armed/PID enabled status, PID setpoint/PV/output နှင့် ဘယ်/ညာ motor PWM အပါအဝင် CSV အဖြစ် သိမ်းနိုင်သည်။ Drive ခလုတ်များကိုလည်း မူလအတိုင်းသုံးနိုင်သည်။ `GET /telemetry` သည် အလားတူ data ကို JSON ဖြင့်ထုတ်ပေးသည်။ Network ချိတ်ဆက်မှုရှိသော်လည်း speed/position PID ကို config ထဲတွင်ပိတ်ထားလျှင် ၎င်းတို့၏ output သည် သုညဖြစ်နေမည်။
 
 ## $\color{red}{\text{Control loop equation များ}}$
 

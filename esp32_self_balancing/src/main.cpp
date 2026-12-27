@@ -41,9 +41,11 @@ canvas{display:block;width:100%;height:190px}.legend{font-size:12px;color:#bdc8d
 .pad{display:grid;grid-template-columns:repeat(3,minmax(72px,105px));gap:9px;justify-content:center;margin:12px auto 4px}
 button{height:58px;border:0;border-radius:12px;background:#176b87;color:white;font-size:16px;font-weight:700;touch-action:none}
 button:active{background:#25a1bd}.stop{background:#a83232}.hint{font-size:13px;line-height:1.5;text-align:center}
+.download{height:auto;padding:10px 14px;touch-action:auto}.download:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:480px){body{padding:10px}.grid{grid-template-columns:1fr}canvas{height:170px}}
 </style></head><body><main>
 <header><div><h1>Penguin telemetry</h1><p>Live PID data and wheel output</p></div>
+<button id="download-csv" class="download" type="button" disabled>Download CSV (last 24 s)</button>
 <div class="status"><span id="connection" class="badge">Connecting</span><span id="armed" class="badge">Disarmed</span></div></header>
 <section class="grid">
 <article class="card"><h2>Position PID <span id="position-state" class="badge">--</span></h2><table>
@@ -122,10 +124,13 @@ function updateDisplay(data){
     const badge=document.getElementById(name+'-state'),enabled=data[name].enabled;
     badge.textContent=enabled?'enabled':'disabled';badge.className='badge '+(enabled?'online':'off');
   });
-  history.push({ms:data.ms,pos_sp:data.position.sp,pos_pv:data.position.pv,
-    speed_sp:data.speed.sp,speed_pv:data.speed.pv,angle_sp:data.angle.sp,angle_pv:data.angle.pv,
+  history.push({ms:data.ms,armed:data.armed,position_enabled:data.position.enabled,
+    pos_sp:data.position.sp,pos_pv:data.position.pv,pos_out:data.position.out,
+    speed_enabled:data.speed.enabled,speed_sp:data.speed.sp,speed_pv:data.speed.pv,speed_out:data.speed.out,
+    angle_sp:data.angle.sp,angle_pv:data.angle.pv,angle_out:data.angle.out,
     left_pwm:data.left_pwm,right_pwm:data.right_pwm});
   if(history.length>maxSamples)history.shift();
+  document.getElementById('download-csv').disabled=false;
   drawAll();
 }
 async function poll(){
@@ -137,6 +142,20 @@ async function poll(){
   }catch(error){connection.textContent='Disconnected';connection.className='badge off';}
 }
 window.addEventListener('resize',drawAll);poll();setInterval(poll,100);
+document.getElementById('download-csv').addEventListener('click',()=>{
+  if(!history.length)return;
+  const columns=['timestamp_ms','armed','position_enabled','position_sp','position_pv','position_out',
+    'speed_enabled','speed_sp','speed_pv','speed_out','angle_sp','angle_pv','angle_out','left_pwm','right_pwm'];
+  const csv=[columns.join(','),...history.map(row=>[
+    row.ms,row.armed?1:0,row.position_enabled?1:0,row.pos_sp,row.pos_pv,row.pos_out,
+    row.speed_enabled?1:0,row.speed_sp,row.speed_pv,row.speed_out,
+    row.angle_sp,row.angle_pv,row.angle_out,row.left_pwm,row.right_pwm
+  ].join(','))].join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.download=`penguin-telemetry-${new Date().toISOString().replace(/[:.]/g,'-')}.csv`;
+  link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
 let v=0,t=0,timer=null;
 function send(){fetch(`/drive?v=${v.toFixed(3)}&t=${t.toFixed(1)}`,{cache:'no-store'}).catch(()=>{});}
 function setDrive(nv,nt){v=nv;t=nt;send();if(timer)clearInterval(timer);timer=setInterval(send,120);}
