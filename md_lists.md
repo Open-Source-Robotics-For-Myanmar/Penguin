@@ -1,6 +1,6 @@
 # $\color{#00c853}{\text{Markdown ဖိုင်စာရင်း}}$
 
-- [README.md](./README.md) : Penguin repository နှင့် project များ၏ အကျဉ်းချုပ်၊ setup နှင့် wiring လမ်းညွှန်
+- [README.md](./README.md) : Penguin self-balancing robot ၏ architecture၊ hardware pin၊ build၊ Wi-Fi dashboard၊ serial log နှင့် safety လမ်းညွှန်
 - [esp32_self_balancing/gyro.md](./esp32_self_balancing/gyro.md) : IMU orientation၊ startup gyro calibration နှင့် sensor စမ်းသပ်ခြင်း လမ်းညွှန်
 - [esp32_self_balancing/control.md](./esp32_self_balancing/control.md) : Self-balancing robot ၏ control parameter များ၊ PID loop များ၊ network dashboard နှင့် telemetry ဖတ်နည်း
 - [esp32_self_balancing/control_details_design.md](./esp32_self_balancing/control_details_design.md) : Angle-loop plant model၊ first-order approximation၊ transfer function G(s) နှင့် safe identification အသုံးပြုပုံ
