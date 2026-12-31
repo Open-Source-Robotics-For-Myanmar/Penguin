@@ -187,6 +187,7 @@ Pitch က 25° ကျော်ခြင်း၊ IMU ဖတ်မရခြင်
 ## $\color{red}{\text{ဆက်စပ် စာတမ်းများ}}$
 
 - [Control loop နှင့် telemetry လမ်းညွှန်](./esp32_self_balancing/control.md)
+- [Motor bandwidth စမ်းသပ်ခြင်းနှင့် MCU update rate ရွေးချယ်ခြင်း](./esp32_self_balancing/motor_bandwidth_test.md)
 - [Angle-loop plant model နှင့် transfer function](./esp32_self_balancing/control_details_design.md)
 - [IMU နှင့် gyro calibration လမ်းညွှန်](./esp32_self_balancing/gyro.md)
 - [COM တွက်ချက်ခြင်းလမ်းညွှန်](./esp32_self_balancing/com_calcullating_guide.md)
